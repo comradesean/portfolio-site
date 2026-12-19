@@ -1,10 +1,17 @@
 ---
 import { repos, forks } from '../data/repos';
+import excerptsJson from '../data/readme-excerpts.json';
 import statsJson from '../data/stats.json';
 
 const stats = statsJson as { publicRepos: number; activeSince: string };
+const excerpts = excerptsJson as Record<string, string | null>;
 const sorted = repos.slice().sort((a, b) => b.pushed.localeCompare(a.pushed));
 const serverEmulators = repos.filter((r) => r.category === 'server emulator').length;
+
+const repoMap = Object.fromEntries(
+  sorted.map((r) => [r.name, { ...r, readme: excerpts[r.name] ?? null }]),
+);
+const repoDataJson = JSON.stringify(repoMap).replace(/</g, '\\u003c');
 ---
 
 <!doctype html>
@@ -113,6 +120,7 @@ const serverEmulators = repos.filter((r) => r.category === 'server emulator').le
     /* sticker cards */
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 22px; }
     .card {
+      position: relative;
       background: var(--card);
       border: 3px solid var(--ink);
       box-shadow: 7px 7px 0 var(--ink);
@@ -134,8 +142,6 @@ const serverEmulators = repos.filter((r) => r.category === 'server emulator').le
       margin-bottom: 0.75rem;
     }
     .card h3 { font-family: 'Archivo Black', sans-serif; font-weight: 400; font-size: 1.25rem; line-height: 1.15; margin-bottom: 0.5rem; overflow-wrap: anywhere; }
-    .card h3 a { color: inherit; text-decoration: none; }
-    .card h3 a:hover { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 3px; }
     .card .what { font-size: 0.9375rem; margin-bottom: 0.7rem; }
     .card .why { font-size: 0.875rem; }
     .card .why .mk { font-family: 'Permanent Marker', cursive; font-size: 0.95rem; }
@@ -156,6 +162,15 @@ const serverEmulators = repos.filter((r) => r.category === 'server emulator').le
       height: 8px;
       background: var(--orange);
       margin-right: 0.45em;
+    }
+
+    .card-hit {
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      background: none;
+      border: none;
+      cursor: pointer;
     }
 
     /* about */
@@ -179,15 +194,66 @@ const serverEmulators = repos.filter((r) => r.category === 'server emulator').le
     footer a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
     footer a:hover { background: var(--yellow); }
 
-    a:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+    dialog { border: none; background: none; padding: 0; margin: auto; max-width: 100%; max-height: 100%; color: var(--ink); overflow: visible; }
+    dialog::backdrop { background: rgba(25, 22, 19, 0.55); }  /* no blur — paper has no glass */
+    dialog[open]::backdrop { animation: backdrop-in 0.35s ease; }
+    @keyframes backdrop-in { from { opacity: 0; } }
+
+    .detail-panel {
+      width: min(880px, calc(100vw - 2rem));
+      max-height: calc(100vh - 3rem);
+      overflow-y: auto;
+      background: var(--card);
+      border: 3px solid var(--ink);
+      box-shadow: 10px 10px 0 var(--ink);
+      padding: 2rem;
+      position: relative;
+    }
+    .detail-close {
+      position: absolute; top: 1rem; right: 1rem;
+      font: 800 0.6875rem/1 'Archivo', sans-serif;
+      text-transform: uppercase; letter-spacing: 0.06em;
+      background: var(--card); border: 3px solid var(--ink);
+      box-shadow: 3px 3px 0 var(--ink);
+      padding: 0.45rem 0.8rem; cursor: pointer;
+    }
+    .detail-close:hover { background: var(--yellow); }
+    .detail-category {  /* same sticker treatment as .cat */
+      display: inline-block; background: var(--yellow);
+      font-size: 0.6875rem; font-weight: 800; text-transform: uppercase;
+      letter-spacing: 0.08em; padding: 0.15em 0.5em;
+      transform: rotate(-1deg); margin-bottom: 0.75rem;
+    }
+    .detail-panel h3 { font-family: 'Archivo Black', sans-serif; font-weight: 400; font-size: 1.5rem; line-height: 1.1; margin-bottom: 1.5rem; }
+    .detail-facts dt { font-size: 0.6875rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 0.25rem; }
+    .detail-facts dd { font-size: 0.9375rem; line-height: 1.6; margin-bottom: 1.25rem; }
+    .detail-facts dd.readme { border-left: 2px dashed rgba(25, 22, 19, 0.35); padding-left: 0.875rem; font-size: 0.875rem; }
+    .detail-meta { font-size: 0.75rem; font-weight: 600; margin-bottom: 1.25rem; padding-top: 0.9rem; border-top: 2px dashed rgba(25, 22, 19, 0.35); }
+    .detail-link {
+      display: inline-block; background: var(--orange); color: var(--ink);
+      border: 3px solid var(--ink); box-shadow: 4px 4px 0 var(--ink);
+      padding: 0.5em 1em; font-weight: 800; font-size: 0.75rem;
+      text-transform: uppercase; letter-spacing: 0.06em; text-decoration: none;
+    }
+    .detail-link:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--ink); }
+
+    a:focus-visible, .card-hit:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
 
     @media (max-width: 640px) {
       .hero { padding-top: 48px; }
       .note { margin-left: 0; }
       .stat { min-width: 130px; flex: 1 1 40%; }
+      .detail-panel { padding: 1.5rem; }
     }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .detail-panel .stg { opacity: 0; transform: translateY(6px); transition: opacity 0.35s ease var(--sd, 0ms), transform 0.35s ease var(--sd, 0ms); }
+      .detail-panel.content-in .stg { opacity: 1; transform: none; }
+    }
+
     @media (prefers-reduced-motion: reduce) {
       .card { transition: none; }
+      dialog[open]::backdrop { animation: none; }
     }
   </style>
 </head>
@@ -212,13 +278,14 @@ const serverEmulators = repos.filter((r) => r.category === 'server emulator').le
 
     <section>
       <h2>Projects</h2>
-      <p class="section-note">Ten original repositories, most recently pushed first. Titles link to source.</p>
+      <p class="section-note">Ten original repositories, most recently pushed first. Click any card for the full record.</p>
       <div class="grid">
         {
           sorted.map((repo) => (
-            <article class="card">
+            <article class="card" data-repo={repo.name}>
+              <button class="card-hit" type="button" aria-haspopup="dialog" aria-label={`Open details for ${repo.name}`}></button>
               <p class="cat">{repo.category}</p>
-              <h3><a href={repo.url}>{repo.name}</a></h3>
+              <h3>{repo.name}</h3>
               <p class="what">{repo.what}</p>
               <p class="why"><span class="mk">why it exists:</span> {repo.why}</p>
               <p class="meta">
@@ -261,5 +328,162 @@ const serverEmulators = repos.filter((r) => r.category === 'server emulator').le
       <span>© 2026 Sean Streight · built with Astro</span>
     </footer>
   </main>
+
+  <dialog id="detail" aria-labelledby="detail-name">
+    <div class="detail-panel" id="detail-panel">
+      <button class="detail-close" id="detail-close" type="button">Close</button>
+      <p class="detail-category stg" id="detail-category" style="--sd: 0ms"></p>
+      <h3 class="stg" id="detail-name" style="--sd: 60ms"></h3>
+      <dl class="detail-facts stg" style="--sd: 120ms">
+        <div>
+          <dt>What it is</dt>
+          <dd id="detail-what"></dd>
+        </div>
+        <div>
+          <dt>Why it exists</dt>
+          <dd id="detail-why"></dd>
+        </div>
+        <div>
+          <dt>How it works</dt>
+          <dd id="detail-how"></dd>
+        </div>
+        <div id="detail-readme-row">
+          <dt>From the README</dt>
+          <dd class="readme" id="detail-readme"></dd>
+        </div>
+      </dl>
+      <p class="detail-meta stg" id="detail-meta" style="--sd: 180ms"></p>
+      <a class="detail-link stg" id="detail-link" href="#" target="_blank" rel="noopener" style="--sd: 240ms">
+        source on GitHub
+      </a>
+    </div>
+  </dialog>
+
+  <script type="application/json" id="repo-data" set:html={repoDataJson}></script>
+
+  <script>
+    const data = JSON.parse(
+      document.getElementById('repo-data')!.textContent ?? '{}',
+    ) as Record<
+      string,
+      {
+        category: string;
+        what: string;
+        why: string;
+        how: string;
+        language: string;
+        stars: number;
+        forks: number;
+        pushed: string;
+        url: string;
+        readme: string | null;
+      }
+    >;
+
+    const dialog = document.getElementById('detail') as HTMLDialogElement;
+    const panel = document.getElementById('detail-panel') as HTMLElement;
+    const closeBtn = document.getElementById('detail-close') as HTMLButtonElement;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let activeCard: HTMLElement | null = null;
+    let closing = false;
+
+    function populate(name: string) {
+      const r = data[name];
+      if (!r) return;
+      (document.getElementById('detail-category') as HTMLElement).textContent = r.category;
+      (document.getElementById('detail-name') as HTMLElement).textContent = name;
+      (document.getElementById('detail-what') as HTMLElement).textContent = r.what;
+      (document.getElementById('detail-why') as HTMLElement).textContent = r.why;
+      (document.getElementById('detail-how') as HTMLElement).textContent = r.how;
+      const readmeRow = document.getElementById('detail-readme-row') as HTMLElement;
+      const readme = document.getElementById('detail-readme') as HTMLElement;
+      if (r.readme) {
+        readme.textContent = r.readme;
+        readmeRow.hidden = false;
+      } else {
+        readmeRow.hidden = true;
+      }
+      (document.getElementById('detail-meta') as HTMLElement).textContent =
+        `${r.language} · ★ ${r.stars} · ${r.forks} fork${r.forks === 1 ? '' : 's'} · pushed ${r.pushed}`;
+      (document.getElementById('detail-link') as HTMLAnchorElement).href = r.url;
+    }
+
+    // FLIP-style morph: the panel starts as the clicked card's box,
+    // then expands to fill the screen. Works in every browser.
+    function morph(expanding: boolean): Animation | null {
+      if (!activeCard) return null;
+      const cardRect = activeCard.getBoundingClientRect();
+      const panelRect = panel.getBoundingClientRect();
+      const dx = cardRect.left - panelRect.left;
+      const dy = cardRect.top - panelRect.top;
+      const sx = cardRect.width / panelRect.width;
+      const sy = cardRect.height / panelRect.height;
+      const start = {
+        transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`,
+        opacity: '0.4',
+        filter: 'blur(6px)',
+      };
+      const end = { transform: 'none', opacity: '1', filter: 'blur(0)' };
+      panel.style.transformOrigin = '0 0';
+      return panel.animate(
+        expanding ? [start, end] : [end, start],
+        expanding
+          ? { duration: 420, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' }
+          : { duration: 300, easing: 'cubic-bezier(0.4, 0, 0.6, 1)' },
+      );
+    }
+
+    function staggerIn() {
+      panel.classList.remove('content-in');
+      void panel.offsetHeight; // reflow so the hidden state registers before re-adding
+      panel.classList.add('content-in');
+    }
+
+    function open(name: string, card: HTMLElement) {
+      populate(name);
+      activeCard = card;
+      dialog.showModal();
+      if (!reducedMotion.matches) morph(true);
+      staggerIn();
+    }
+
+    function finishClose() {
+      closing = false;
+      dialog.close();
+      panel.style.transformOrigin = '';
+      activeCard = null;
+    }
+
+    function close() {
+      if (!dialog.open || closing) return;
+      if (activeCard && !reducedMotion.matches) {
+        closing = true;
+        const anim = morph(false);
+        if (anim) {
+          anim.finished.then(finishClose).catch(finishClose);
+          return;
+        }
+      }
+      finishClose();
+    }
+
+    document.querySelectorAll('.card').forEach((card) => {
+      const hit = card.querySelector('.card-hit') as HTMLButtonElement;
+      hit.addEventListener('click', () => open(card.dataset.repo!, card as HTMLElement));
+    });
+
+    closeBtn.addEventListener('click', close);
+
+    // Route Esc through the animated close
+    dialog.addEventListener('cancel', (e) => {
+      e.preventDefault();
+      close();
+    });
+
+    // Click on the backdrop (the dialog element itself) closes
+    dialog.addEventListener('click', (e) => {
+      if (e.target === dialog) close();
+    });
+  </script>
 </body>
 </html>
