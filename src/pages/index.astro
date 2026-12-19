@@ -1,0 +1,731 @@
+---
+import { repos, forks } from '../data/repos';
+import excerptsJson from '../data/readme-excerpts.json';
+
+const excerpts = excerptsJson as Record<string, string | null>;
+const sorted = repos.slice().sort((a, b) => b.pushed.localeCompare(a.pushed));
+
+const repoMap = Object.fromEntries(
+  sorted.map((r) => [r.name, { ...r, readme: excerpts[r.name] ?? null }]),
+);
+const repoDataJson = JSON.stringify(repoMap).replace(/</g, '\\u003c');
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" href="/favicon.ico" />
+    <meta name="viewport" content="width=device-width" />
+    <meta name="generator" content={Astro.generator} />
+    <title>Sean Streight — server emulators &amp; save-file tools</title>
+    <meta
+      name="description"
+      content="Server emulators for shut-down multiplayer, save-file tools, and repair scripts. GitHub: comradesean."
+    />
+    <meta property="og:title" content="Sean Streight — server emulators & save-file tools" />
+    <meta
+      property="og:description"
+      content="Rebuilt online services for games that lost them, and tools for the save data that survives."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="theme-color" content="#0a0a0b" />
+    <style>
+      @property --angle {
+        syntax: '<angle>';
+        initial-value: 0deg;
+        inherits: false;
+      }
+
+      :root {
+        --void: #0a0a0b;
+        --signal: #00d9ff;
+        --amber: #ffb800;
+        --rust: #d94f3d;
+        --ghost: #e8e8e8;
+        --font-display: 'JetBrains Mono', monospace;
+        --font-body: 'Outfit', sans-serif;
+        --font-data: 'IBM Plex Mono', monospace;
+      }
+      @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Outfit:wght@300;400;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap');
+
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html { background: var(--void); color: var(--ghost); font-family: var(--font-body); line-height: 1.6; }
+      body { min-height: 100vh; overflow-x: hidden; }
+      main { position: relative; z-index: 1; }
+
+      /* Aurora field — quiet, slow */
+      .aurora { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+      .aurora i {
+        position: absolute;
+        display: block;
+        width: 55vmax;
+        height: 55vmax;
+        border-radius: 50%;
+        filter: blur(90px);
+        opacity: 0.1;
+      }
+      .aurora .blob-1 { background: var(--signal); top: -20vmax; left: -10vmax; }
+      .aurora .blob-2 { background: var(--amber); bottom: -25vmax; right: -15vmax; opacity: 0.06; }
+      .aurora .blob-3 { background: var(--rust); top: 40%; left: 55%; width: 40vmax; height: 40vmax; opacity: 0.05; }
+      @media (prefers-reduced-motion: no-preference) {
+        .aurora .blob-1 { animation: drift-1 40s ease-in-out infinite alternate; }
+        .aurora .blob-2 { animation: drift-2 48s ease-in-out infinite alternate; }
+        .aurora .blob-3 { animation: drift-3 36s ease-in-out infinite alternate; }
+        @keyframes drift-1 { to { transform: translate(14vmax, 10vmax) scale(1.1); } }
+        @keyframes drift-2 { to { transform: translate(-10vmax, -8vmax) scale(1.08); } }
+        @keyframes drift-3 { to { transform: translate(-8vmax, 6vmax) scale(0.92); } }
+      }
+
+      /* Cursor glow */
+      .cursor-glow {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 480px;
+        height: 480px;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(0, 217, 255, 0.05), transparent 65%);
+        pointer-events: none;
+        z-index: 2;
+        opacity: 0;
+        transition: opacity 0.4s ease;
+      }
+
+      /* Hero */
+      .hero {
+        position: relative;
+        min-height: 92vh;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        padding: 2rem;
+      }
+      .hero-grid {
+        position: relative;
+        z-index: 1;
+        display: grid;
+        grid-template-columns: 1.15fr 0.85fr;
+        gap: 3rem;
+        align-items: center;
+        max-width: 1200px;
+        margin: 0 auto;
+        width: 100%;
+      }
+
+      /* Network graphic */
+      .hero-net { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+      .net-edges path { fill: none; stroke: rgba(0, 217, 255, 0.13); stroke-width: 1; }
+      .net-packets path {
+        fill: none;
+        stroke: var(--signal);
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-dasharray: 5 400;
+        stroke-dashoffset: 405;
+        opacity: 0;
+      }
+      .net-nodes .node { fill: var(--amber); opacity: 0.45; }
+      .net-nodes .server { fill: var(--signal); opacity: 0.7; }
+      .net-nodes .ring { fill: none; stroke: rgba(0, 217, 255, 0.25); stroke-width: 1; }
+      @media (prefers-reduced-motion: no-preference) {
+        .net-packets path { animation: packet-run var(--dur) linear infinite; animation-delay: var(--d); }
+        .net-nodes .node { animation: node-pulse 4.5s ease-in-out infinite; animation-delay: var(--d); }
+        @keyframes packet-run {
+          0% { stroke-dashoffset: 405; opacity: 0; }
+          6% { opacity: 0.85; }
+          88% { opacity: 0.85; }
+          100% { stroke-dashoffset: 0; opacity: 0; }
+        }
+        @keyframes node-pulse {
+          0%, 100% { opacity: 0.3; }
+          50% { opacity: 0.85; }
+        }
+      }
+      .hero h1 {
+        font-family: var(--font-display);
+        font-size: clamp(2.5rem, 6vw, 5rem);
+        font-weight: 700;
+        line-height: 1.05;
+        letter-spacing: -0.03em;
+        margin-bottom: 1.5rem;
+        background: linear-gradient(100deg, var(--signal), #7de8ff 45%, var(--amber));
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      .hero .subtitle {
+        font-family: var(--font-data);
+        font-size: 1.125rem;
+        color: rgba(232, 232, 232, 0.65);
+        max-width: 62ch;
+        margin-bottom: 3rem;
+      }
+      .hero .stats { display: flex; gap: 3rem; font-family: var(--font-data); font-size: 1.25rem; color: var(--amber); }
+      .stat-item { display: flex; flex-direction: column; gap: 0.25rem; }
+      .stat-label {
+        color: rgba(232, 232, 232, 0.4);
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        font-size: 0.75rem;
+      }
+
+      /* Boot-log terminal */
+      .terminal {
+        background: rgba(10, 10, 11, 0.55);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 10px;
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+        overflow: hidden;
+      }
+      .terminal-bar {
+        padding: 0.625rem 1rem;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      }
+      .terminal-title { font-family: var(--font-data); font-size: 0.6875rem; color: rgba(232, 232, 232, 0.45); }
+      .terminal-body {
+        font-family: var(--font-data);
+        font-size: 0.8125rem;
+        line-height: 2;
+        padding: 1.25rem 1.25rem 1.5rem;
+        min-height: 14.5rem;
+        margin: 0;
+        white-space: pre-wrap;
+      }
+      .terminal-body .ln { display: block; opacity: 0; }
+      .t-dim { color: rgba(232, 232, 232, 0.4); }
+      .t-plain { color: rgba(232, 232, 232, 0.78); }
+      .t-tag { color: var(--amber); }
+      .t-ok { color: var(--signal); }
+      .cursor {
+        display: inline-block;
+        width: 0.55em;
+        height: 1.05em;
+        background: var(--signal);
+        vertical-align: text-bottom;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .terminal-body .ln {
+          animation: ln-in 0.28s ease forwards;
+          animation-delay: calc(0.5s + var(--i) * 0.32s);
+        }
+        .cursor { animation: blink 1.1s steps(2, start) infinite; animation-delay: 2.6s; }
+        @keyframes ln-in {
+          from { opacity: 0; transform: translateY(4px); }
+          to { opacity: 1; transform: none; }
+        }
+        @keyframes blink { 50% { opacity: 0; } }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .terminal-body .ln { opacity: 1; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .net-packets path { display: none; }
+      }
+
+      /* Projects — fact-sheet cards */
+      .projects { padding: 6rem 2rem; max-width: 1200px; margin: 0 auto; }
+      .projects h2 { font-family: var(--font-display); font-size: 2.5rem; margin-bottom: 0.75rem; }
+      .section-note {
+        font-family: var(--font-data);
+        font-size: 0.875rem;
+        color: rgba(232, 232, 232, 0.45);
+        margin-bottom: 2.5rem;
+      }
+      .project-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+        gap: 1.5rem;
+      }
+      .project-card {
+        position: relative;
+        border-radius: 12px;
+        padding: 1.5rem;
+        background: rgba(255, 255, 255, 0.03);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.3s ease;
+      }
+      .project-card::before {
+        content: '';
+        position: absolute;
+        inset: -1px;
+        border-radius: 13px;
+        padding: 1px;
+        background: conic-gradient(from var(--angle), transparent 0%, var(--signal) 8%, transparent 20%, transparent 100%);
+        -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+        mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+        -webkit-mask-composite: xor;
+        mask-composite: exclude;
+        opacity: 0;
+        transition: opacity 0.35s ease;
+        pointer-events: none;
+      }
+      .project-card:hover { transform: translateY(-3px); background: rgba(255, 255, 255, 0.05); }
+      .project-card:hover::before { opacity: 1; }
+      @media (prefers-reduced-motion: no-preference) {
+        .project-card:hover::before { animation: spin-border 3.2s linear infinite; }
+        @keyframes spin-border { to { --angle: 360deg; } }
+      }
+      .card-hit {
+        position: absolute;
+        inset: 0;
+        z-index: 3;
+        background: none;
+        border: none;
+        border-radius: inherit;
+        cursor: pointer;
+      }
+      .category {
+        font-family: var(--font-data);
+        font-size: 0.6875rem;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: rgba(232, 232, 232, 0.4);
+        margin-bottom: 0.5rem;
+      }
+      .project-card h3 { font-family: var(--font-display); font-size: 1.25rem; color: var(--signal); margin-bottom: 0.625rem; }
+      .project-card .what { color: rgba(232, 232, 232, 0.85); font-size: 0.9375rem; line-height: 1.5; margin-bottom: 0.625rem; }
+      .project-card .why {
+        color: rgba(232, 232, 232, 0.5);
+        font-size: 0.875rem;
+        line-height: 1.5;
+        margin-bottom: 1rem;
+      }
+      .project-card .why strong { color: rgba(232, 232, 232, 0.65); font-weight: 500; }
+      .meta {
+        display: flex;
+        gap: 1rem;
+        font-family: var(--font-data);
+        font-size: 0.8125rem;
+        color: rgba(232, 232, 232, 0.5);
+        flex-wrap: wrap;
+      }
+      .language { display: flex; align-items: center; gap: 0.375rem; }
+      .language::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--amber); }
+      .stars { color: var(--rust); }
+
+      .forks-note {
+        margin-top: 2.5rem;
+        font-family: var(--font-data);
+        font-size: 0.8125rem;
+        color: rgba(232, 232, 232, 0.45);
+      }
+      .forks-note a { color: var(--signal); text-decoration: none; }
+      .forks-note a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+      /* About + footer */
+      .about { padding: 6rem 2rem; max-width: 800px; margin: 0 auto; }
+      .about h2 { font-family: var(--font-display); font-size: 2rem; margin-bottom: 2rem; }
+      .about p { font-size: 1.125rem; line-height: 1.7; color: rgba(232, 232, 232, 0.7); margin-bottom: 1.5rem; }
+      footer {
+        padding: 3rem 2rem;
+        text-align: center;
+        font-family: var(--font-data);
+        font-size: 0.875rem;
+        color: rgba(232, 232, 232, 0.4);
+        border-top: 1px solid rgba(255, 255, 255, 0.06);
+      }
+      footer a { color: var(--signal); text-decoration: none; }
+      footer a:hover { color: var(--amber); }
+
+      /* Detail dialog */
+      dialog {
+        border: none;
+        background: none;
+        padding: 0;
+        max-width: 100%;
+        max-height: 100%;
+        margin: auto;
+        color: var(--ghost);
+        overflow: visible;
+      }
+      dialog::backdrop { background: rgba(10, 10, 11, 0.72); backdrop-filter: blur(6px); }
+      dialog[open]::backdrop { animation: backdrop-in 0.35s ease; }
+      @keyframes backdrop-in { from { opacity: 0; } }
+      @media (prefers-reduced-motion: reduce) {
+        dialog[open]::backdrop { animation: none; }
+      }
+      .detail-panel {
+        width: min(880px, calc(100vw - 2rem));
+        max-height: calc(100vh - 3rem);
+        overflow-y: auto;
+        background: rgba(26, 26, 28, 0.92);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 14px;
+        padding: 2rem;
+        position: relative;
+      }
+      .detail-close {
+        position: absolute;
+        top: 1rem;
+        right: 1rem;
+        font-family: var(--font-data);
+        font-size: 0.75rem;
+        color: rgba(232, 232, 232, 0.5);
+        background: none;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 4px;
+        padding: 0.375rem 0.75rem;
+        cursor: pointer;
+      }
+      .detail-close:hover { color: var(--ghost); border-color: rgba(255, 255, 255, 0.3); }
+      .detail-category {
+        font-family: var(--font-data);
+        font-size: 0.6875rem;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: rgba(232, 232, 232, 0.4);
+        margin-bottom: 0.5rem;
+      }
+      .detail-panel h3 { font-family: var(--font-display); font-size: 1.5rem; color: var(--signal); margin-bottom: 1.5rem; }
+      .detail-facts { display: flex; flex-direction: column; gap: 1.25rem; margin-bottom: 1.5rem; }
+      .detail-facts dt {
+        font-family: var(--font-data);
+        font-size: 0.6875rem;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: rgba(232, 232, 232, 0.4);
+        margin-bottom: 0.25rem;
+      }
+      .detail-facts dd { font-size: 0.9375rem; line-height: 1.6; color: rgba(232, 232, 232, 0.8); }
+      .detail-facts dd.readme {
+        color: rgba(232, 232, 232, 0.6);
+        border-left: 2px solid rgba(0, 217, 255, 0.25);
+        padding-left: 0.875rem;
+        font-size: 0.875rem;
+      }
+      .detail-meta {
+        font-family: var(--font-data);
+        font-size: 0.8125rem;
+        color: rgba(232, 232, 232, 0.5);
+        margin-bottom: 1.25rem;
+      }
+      .detail-link { font-family: var(--font-data); font-size: 0.875rem; color: var(--signal); text-decoration: none; }
+      .detail-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+      @media (max-width: 768px) {
+        .hero h1 { font-size: clamp(1.75rem, 8vw, 3rem); }
+        .hero-grid { grid-template-columns: 1fr; }
+        .hero .stats { flex-direction: column; gap: 1.5rem; }
+        .project-grid { grid-template-columns: 1fr; }
+        .cursor-glow { display: none; }
+        .projects, .about { padding: 4rem 1.5rem; }
+        .detail-panel { padding: 1.5rem; }
+      }
+      *:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+    </style>
+  </head>
+  <body>
+    <div class="aurora" aria-hidden="true">
+      <i class="blob-1"></i>
+      <i class="blob-2"></i>
+      <i class="blob-3"></i>
+    </div>
+    <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div>
+
+    <main>
+      <section class="hero">
+        <svg class="hero-net" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <g class="net-edges">
+            <path d="M140 140 L330 70" />
+            <path d="M140 140 L280 320" />
+            <path d="M80 420 L280 320" />
+            <path d="M330 70 L520 200" />
+            <path d="M280 320 L520 200" />
+            <path d="M520 200 L640 460" />
+            <path d="M520 200 L900 120" />
+            <path d="M640 460 L1080 340" />
+            <path d="M900 120 L1080 340" />
+            <path d="M640 460 L780 600" />
+            <path d="M780 600 L1140 620" />
+            <path d="M1080 340 L1140 620" />
+          </g>
+          <g class="net-packets">
+            <path pathLength="400" style="--dur: 3.2s; --d: 0s" d="M140 140 L280 320" />
+            <path pathLength="400" style="--dur: 4.6s; --d: 1.4s" d="M280 320 L520 200" />
+            <path pathLength="400" style="--dur: 3.8s; --d: 0.7s" d="M520 200 L900 120" />
+            <path pathLength="400" style="--dur: 5.2s; --d: 2s" d="M640 460 L1080 340" />
+            <path pathLength="400" style="--dur: 4.2s; --d: 1s" d="M780 600 L1140 620" />
+          </g>
+          <g class="net-nodes">
+            <circle class="node server" style="--d: 0s" cx="140" cy="140" r="4" />
+            <circle class="ring" cx="140" cy="140" r="10" />
+            <circle class="node" style="--d: 1.2s" cx="330" cy="70" r="2.5" />
+            <circle class="node" style="--d: 2.1s" cx="80" cy="420" r="2.5" />
+            <circle class="node" style="--d: 0.6s" cx="280" cy="320" r="3" />
+            <circle class="node" style="--d: 1.7s" cx="520" cy="200" r="3" />
+            <circle class="node server" style="--d: 0.3s" cx="640" cy="460" r="4" />
+            <circle class="ring" cx="640" cy="460" r="10" />
+            <circle class="node" style="--d: 2.4s" cx="900" cy="120" r="2.5" />
+            <circle class="node" style="--d: 1.1s" cx="1080" cy="340" r="3" />
+            <circle class="node" style="--d: 0.9s" cx="780" cy="600" r="2.5" />
+            <circle class="node" style="--d: 1.9s" cx="1140" cy="620" r="2.5" />
+          </g>
+        </svg>
+        <div class="hero-grid">
+          <div class="hero-copy">
+            <h1>Sean<br />Streight</h1>
+            <p class="subtitle">
+              Online services for games that lost them, and tools for the save data and
+              game files that survive.
+            </p>
+            <div class="stats">
+              <div class="stat-item">
+                <span class="stat-label">repositories</span>
+                <span>15</span>
+              </div>
+              <div class="stat-item">
+                <span class="stat-label">server emulators</span>
+                <span>3</span>
+              </div>
+              <div class="stat-item">
+                <span class="stat-label">active since</span>
+                <span>2025</span>
+              </div>
+            </div>
+          </div>
+          <div
+            class="terminal"
+            role="img"
+            aria-label="Boot log: mgo2server registers 83 of 112 client-to-server commands and comes online"
+          >
+            <div class="terminal-bar"><span class="terminal-title">mgo2server</span></div>
+            <pre class="terminal-body"><span class="ln t-plain" style="--i:0">$ ./mgo2server</span><span class="ln t-dim" style="--i:1">JVM 25, Netty, PostgreSQL</span><span class="ln" style="--i:2"><span class="t-tag">[cmd]</span>  83/112 client-to-server commands registered</span><span class="ln" style="--i:3"><span class="t-tag">[sess]</span> BLUS30109 session ready</span><span class="ln" style="--i:4"><span class="t-tag">[net]</span>  listening, awaiting handshake</span><span class="ln" style="--i:5"><span class="t-ok">[ok]</span>   server online</span><span class="ln" style="--i:6"><span class="cursor" aria-hidden="true"></span></span></pre>
+          </div>
+        </div>
+      </section>
+
+      <section class="projects">
+        <h2>Projects</h2>
+        <p class="section-note">Ten original repositories, most recently pushed first. Click any card for the full record.</p>
+        <div class="project-grid">
+          {
+            sorted.map((repo) => (
+              <article class="project-card" data-repo={repo.name}>
+                <button
+                  class="card-hit"
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-label={`Open details for ${repo.name}`}
+                ></button>
+                <p class="category">{repo.category}</p>
+                <h3>{repo.name}</h3>
+                <p class="what">{repo.what}</p>
+                <p class="why"><strong>Why it exists:</strong> {repo.why}</p>
+                <div class="meta">
+                  <span class="language">{repo.language}</span>
+                  {repo.stars > 0 && <span class="stars">★ {repo.stars}</span>}
+                  <span>{repo.pushed}</span>
+                </div>
+              </article>
+            ))
+          }
+        </div>
+        <p class="forks-note">
+          Forks:{' '}
+          {forks.map((f, i) => (
+            <>
+              {i > 0 && ' · '}
+              <a href={f.url}>{f.name}</a>
+            </>
+          ))}
+        </p>
+      </section>
+
+      <section class="about">
+        <h2>About the work</h2>
+        <p>
+          I work on game preservation: reimplementing shut-down multiplayer servers and
+          building tools for save files and game data.
+        </p>
+        <p>
+          The work is protocol reconstruction from game binaries and community research,
+          clean-room implementations, and save-file format tooling — tested through
+          emulators like RPCS3 and 86Box so results don't depend on original hardware.
+          Protocol specs are written in Kaitai Struct.
+        </p>
+      </section>
+
+      <footer>
+        <p>
+          <a href="https://github.com/comradesean">github.com/comradesean</a>
+        </p>
+        <p>© 2026 Sean Streight · built with Astro</p>
+      </footer>
+    </main>
+
+    <dialog id="detail" aria-labelledby="detail-name">
+      <div class="detail-panel" id="detail-panel">
+        <button class="detail-close" id="detail-close" type="button">Close</button>
+        <p class="detail-category" id="detail-category"></p>
+        <h3 id="detail-name"></h3>
+        <dl class="detail-facts">
+          <div>
+            <dt>What it is</dt>
+            <dd id="detail-what"></dd>
+          </div>
+          <div>
+            <dt>Why it exists</dt>
+            <dd id="detail-why"></dd>
+          </div>
+          <div>
+            <dt>How it works</dt>
+            <dd id="detail-how"></dd>
+          </div>
+          <div id="detail-readme-row">
+            <dt>From the README</dt>
+            <dd class="readme" id="detail-readme"></dd>
+          </div>
+        </dl>
+        <p class="detail-meta" id="detail-meta"></p>
+        <a class="detail-link" id="detail-link" href="#" target="_blank" rel="noopener">
+          source on GitHub
+        </a>
+      </div>
+    </dialog>
+
+    <script type="application/json" id="repo-data" set:html={repoDataJson}></script>
+
+    <script>
+      const data = JSON.parse(
+        document.getElementById('repo-data')!.textContent ?? '{}',
+      ) as Record<
+        string,
+        {
+          category: string;
+          what: string;
+          why: string;
+          how: string;
+          language: string;
+          stars: number;
+          forks: number;
+          pushed: string;
+          url: string;
+          readme: string | null;
+        }
+      >;
+
+      const dialog = document.getElementById('detail') as HTMLDialogElement;
+      const panel = document.getElementById('detail-panel') as HTMLElement;
+      const closeBtn = document.getElementById('detail-close') as HTMLButtonElement;
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+      let activeCard: HTMLElement | null = null;
+      let closing = false;
+
+      function populate(name: string) {
+        const r = data[name];
+        if (!r) return;
+        (document.getElementById('detail-category') as HTMLElement).textContent = r.category;
+        (document.getElementById('detail-name') as HTMLElement).textContent = name;
+        (document.getElementById('detail-what') as HTMLElement).textContent = r.what;
+        (document.getElementById('detail-why') as HTMLElement).textContent = r.why;
+        (document.getElementById('detail-how') as HTMLElement).textContent = r.how;
+        const readmeRow = document.getElementById('detail-readme-row') as HTMLElement;
+        const readme = document.getElementById('detail-readme') as HTMLElement;
+        if (r.readme) {
+          readme.textContent = r.readme;
+          readmeRow.hidden = false;
+        } else {
+          readmeRow.hidden = true;
+        }
+        (document.getElementById('detail-meta') as HTMLElement).textContent =
+          `${r.language} · ★ ${r.stars} · ${r.forks} fork${r.forks === 1 ? '' : 's'} · pushed ${r.pushed}`;
+        (document.getElementById('detail-link') as HTMLAnchorElement).href = r.url;
+      }
+
+      // FLIP-style morph: the panel starts as the clicked card's box,
+      // then expands to fill the screen. Works in every browser.
+      function morph(expanding: boolean): Animation | null {
+        if (!activeCard) return null;
+        const cardRect = activeCard.getBoundingClientRect();
+        const panelRect = panel.getBoundingClientRect();
+        const dx = cardRect.left - panelRect.left;
+        const dy = cardRect.top - panelRect.top;
+        const sx = cardRect.width / panelRect.width;
+        const sy = cardRect.height / panelRect.height;
+        const start = {
+          transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`,
+          opacity: '0.4',
+          filter: 'blur(6px)',
+        };
+        const end = { transform: 'none', opacity: '1', filter: 'blur(0)' };
+        panel.style.transformOrigin = '0 0';
+        return panel.animate(
+          expanding ? [start, end] : [end, start],
+          expanding
+            ? { duration: 420, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' }
+            : { duration: 300, easing: 'cubic-bezier(0.4, 0, 0.6, 1)' },
+        );
+      }
+
+      function open(name: string, card: HTMLElement) {
+        populate(name);
+        activeCard = card;
+        dialog.showModal();
+        if (!reducedMotion.matches) morph(true);
+      }
+
+      function finishClose() {
+        closing = false;
+        dialog.close();
+        panel.style.transformOrigin = '';
+        activeCard = null;
+      }
+
+      function close() {
+        if (!dialog.open || closing) return;
+        if (activeCard && !reducedMotion.matches) {
+          closing = true;
+          const anim = morph(false);
+          if (anim) {
+            anim.finished.then(finishClose).catch(finishClose);
+            return;
+          }
+        }
+        finishClose();
+      }
+
+      document.querySelectorAll('.project-card').forEach((card) => {
+        const hit = card.querySelector('.card-hit') as HTMLButtonElement;
+        hit.addEventListener('click', () => open(card.dataset.repo!, card as HTMLElement));
+      });
+
+      closeBtn.addEventListener('click', close);
+
+      // Route Esc through the animated close
+      dialog.addEventListener('cancel', (e) => {
+        e.preventDefault();
+        close();
+      });
+
+      // Click on the backdrop (the dialog element itself) closes
+      dialog.addEventListener('click', (e) => {
+        if (e.target === dialog) close();
+      });
+
+      // Cursor glow
+      const glow = document.getElementById('cursor-glow');
+      if (glow && !reducedMotion.matches && window.matchMedia('(pointer: fine)').matches) {
+        let raf = 0;
+        window.addEventListener('pointermove', (e) => {
+          if (raf) return;
+          raf = requestAnimationFrame(() => {
+            glow.style.opacity = '1';
+            glow.style.transform = `translate(${e.clientX - 240}px, ${e.clientY - 240}px)`;
+            raf = 0;
+          });
+        });
+        window.addEventListener('pointerleave', () => {
+          glow.style.opacity = '0';
+        });
+      }
+    </script>
+  </body>
+</html>
