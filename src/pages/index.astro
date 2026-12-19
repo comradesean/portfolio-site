@@ -18,8 +18,8 @@ const repoDataJson = JSON.stringify(repoMap).replace(/</g, '\\u003c');
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <link rel="icon" href="/favicon.ico" />
+  <link rel="icon" type="image/svg+xml" href={`${import.meta.env.BASE_URL}favicon.svg`} />
+  <link rel="icon" href={`${import.meta.env.BASE_URL}favicon.ico`} />
   <meta name="viewport" content="width=device-width" />
   <meta name="generator" content={Astro.generator} />
   <title>Sean Streight — server emulators &amp; save-file tools</title>
@@ -174,7 +174,8 @@ const repoDataJson = JSON.stringify(repoMap).replace(/</g, '\\u003c');
     }
 
     /* about */
-    .about p { max-width: 62ch; font-size: 1.0625rem; margin-bottom: 1.1rem; }
+    .about h2 { margin-bottom: 1.5rem; }
+    .about p { font-size: 1.0625rem; margin-bottom: 1.1rem; }
     .about .hl { background: var(--yellow); padding: 0.05em 0.2em; }
 
     .forks { margin-top: 2.2rem; font-weight: 600; font-size: 0.8125rem; }
@@ -202,12 +203,18 @@ const repoDataJson = JSON.stringify(repoMap).replace(/</g, '\\u003c');
     .detail-panel {
       width: min(880px, calc(100vw - 2rem));
       max-height: calc(100vh - 3rem);
-      overflow-y: auto;
       background: var(--card);
       border: 3px solid var(--ink);
       box-shadow: 10px 10px 0 var(--ink);
-      padding: 2rem;
       position: relative;
+      display: flex;
+      flex-direction: column;
+    }
+    /* scrolls inside the panel so the close button stays put on short viewports */
+    .detail-scroll {
+      overflow-y: auto;
+      min-height: 0;
+      padding: 2rem;
     }
     .detail-close {
       position: absolute; top: 1rem; right: 1rem;
@@ -224,7 +231,7 @@ const repoDataJson = JSON.stringify(repoMap).replace(/</g, '\\u003c');
       letter-spacing: 0.08em; padding: 0.15em 0.5em;
       transform: rotate(-1deg); margin-bottom: 0.75rem;
     }
-    .detail-panel h3 { font-family: 'Archivo Black', sans-serif; font-weight: 400; font-size: 1.5rem; line-height: 1.1; margin-bottom: 1.5rem; }
+    .detail-panel h3 { font-family: 'Archivo Black', sans-serif; font-weight: 400; font-size: 1.5rem; line-height: 1.1; margin-bottom: 1.5rem; overflow-wrap: anywhere; }
     .detail-facts dt { font-size: 0.6875rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 0.25rem; }
     .detail-facts dd { font-size: 0.9375rem; line-height: 1.6; margin-bottom: 1.25rem; }
     .detail-facts dd.readme { border-left: 2px dashed rgba(25, 22, 19, 0.35); padding-left: 0.875rem; font-size: 0.875rem; }
@@ -243,7 +250,7 @@ const repoDataJson = JSON.stringify(repoMap).replace(/</g, '\\u003c');
       .hero { padding-top: 48px; }
       .note { margin-left: 0; }
       .stat { min-width: 130px; flex: 1 1 40%; }
-      .detail-panel { padding: 1.5rem; }
+      .detail-scroll { padding: 1.5rem; }
     }
 
     @media (prefers-reduced-motion: no-preference) {
@@ -332,30 +339,32 @@ const repoDataJson = JSON.stringify(repoMap).replace(/</g, '\\u003c');
   <dialog id="detail" aria-labelledby="detail-name">
     <div class="detail-panel" id="detail-panel">
       <button class="detail-close" id="detail-close" type="button">Close</button>
-      <p class="detail-category stg" id="detail-category" style="--sd: 0ms"></p>
-      <h3 class="stg" id="detail-name" style="--sd: 60ms"></h3>
-      <dl class="detail-facts stg" style="--sd: 120ms">
-        <div>
-          <dt>What it is</dt>
-          <dd id="detail-what"></dd>
-        </div>
-        <div>
-          <dt>Why it exists</dt>
-          <dd id="detail-why"></dd>
-        </div>
-        <div>
-          <dt>How it works</dt>
-          <dd id="detail-how"></dd>
-        </div>
-        <div id="detail-readme-row">
-          <dt>From the README</dt>
-          <dd class="readme" id="detail-readme"></dd>
-        </div>
-      </dl>
-      <p class="detail-meta stg" id="detail-meta" style="--sd: 180ms"></p>
-      <a class="detail-link stg" id="detail-link" href="#" target="_blank" rel="noopener" style="--sd: 240ms">
-        source on GitHub
-      </a>
+      <div class="detail-scroll">
+        <p class="detail-category stg" id="detail-category" style="--sd: 0ms"></p>
+        <h3 class="stg" id="detail-name" style="--sd: 60ms"></h3>
+        <dl class="detail-facts stg" style="--sd: 120ms">
+          <div>
+            <dt>What it is</dt>
+            <dd id="detail-what"></dd>
+          </div>
+          <div>
+            <dt>Why it exists</dt>
+            <dd id="detail-why"></dd>
+          </div>
+          <div>
+            <dt>How it works</dt>
+            <dd id="detail-how"></dd>
+          </div>
+          <div id="detail-readme-row">
+            <dt>From the README</dt>
+            <dd class="readme" id="detail-readme"></dd>
+          </div>
+        </dl>
+        <p class="detail-meta stg" id="detail-meta" style="--sd: 180ms"></p>
+        <a class="detail-link stg" id="detail-link" href="#" target="_blank" rel="noopener" style="--sd: 240ms">
+          source on GitHub
+        </a>
+      </div>
     </div>
   </dialog>
 
