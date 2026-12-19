@@ -1,9 +1,22 @@
 ---
 import { repos, forks } from '../data/repos';
 import excerptsJson from '../data/readme-excerpts.json';
+import statsJson from '../data/stats.json';
 
 const excerpts = excerptsJson as Record<string, string | null>;
 const sorted = repos.slice().sort((a, b) => b.pushed.localeCompare(a.pushed));
+
+// Hero stats: repo count and dates come from the GitHub API via src/data/stats.json
+// (refresh with `node scripts/fetch-stats.mjs`). The server-emulator count is
+// curated — the API doesn't know categories.
+const stats = statsJson as {
+  fetchedAt: string;
+  publicRepos: number;
+  totalStars: number;
+  activeSince: string;
+  lastPush: string;
+};
+const serverEmulators = repos.filter((r) => r.category === 'server emulator').length;
 
 const repoMap = Object.fromEntries(
   sorted.map((r) => [r.name, { ...r, readme: excerpts[r.name] ?? null }]),
@@ -29,6 +42,9 @@ const repoDataJson = JSON.stringify(repoMap).replace(/</g, '\\u003c');
     <meta property="og:type" content="website" />
     <meta name="theme-color" content="#0a0a0b" />
     <style>
+      /* Must precede all other rules or browsers (and the bundler) drop it */
+      @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Outfit:wght@300;400;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap');
+
       @property --angle {
         syntax: '<angle>';
         initial-value: 0deg;
@@ -45,35 +61,10 @@ const repoDataJson = JSON.stringify(repoMap).replace(/</g, '\\u003c');
         --font-body: 'Outfit', sans-serif;
         --font-data: 'IBM Plex Mono', monospace;
       }
-      @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Outfit:wght@300;400;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap');
-
       * { margin: 0; padding: 0; box-sizing: border-box; }
       html { background: var(--void); color: var(--ghost); font-family: var(--font-body); line-height: 1.6; }
       body { min-height: 100vh; overflow-x: hidden; }
       main { position: relative; z-index: 1; }
-
-      /* Aurora field — quiet, slow */
-      .aurora { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
-      .aurora i {
-        position: absolute;
-        display: block;
-        width: 55vmax;
-        height: 55vmax;
-        border-radius: 50%;
-        filter: blur(90px);
-        opacity: 0.1;
-      }
-      .aurora .blob-1 { background: var(--signal); top: -20vmax; left: -10vmax; }
-      .aurora .blob-2 { background: var(--amber); bottom: -25vmax; right: -15vmax; opacity: 0.06; }
-      .aurora .blob-3 { background: var(--rust); top: 40%; left: 55%; width: 40vmax; height: 40vmax; opacity: 0.05; }
-      @media (prefers-reduced-motion: no-preference) {
-        .aurora .blob-1 { animation: drift-1 40s ease-in-out infinite alternate; }
-        .aurora .blob-2 { animation: drift-2 48s ease-in-out infinite alternate; }
-        .aurora .blob-3 { animation: drift-3 36s ease-in-out infinite alternate; }
-        @keyframes drift-1 { to { transform: translate(14vmax, 10vmax) scale(1.1); } }
-        @keyframes drift-2 { to { transform: translate(-10vmax, -8vmax) scale(1.08); } }
-        @keyframes drift-3 { to { transform: translate(-8vmax, 6vmax) scale(0.92); } }
-      }
 
       /* Cursor glow */
       .cursor-glow {
@@ -90,6 +81,25 @@ const repoDataJson = JSON.stringify(repoMap).replace(/</g, '\\u003c');
         transition: opacity 0.4s ease;
       }
 
+      /* Grain + vignette: static film texture over the whole page — one fixed
+         layer, no JS, so it holds without JS and under reduced motion. Sits
+         above content and the cursor glow; the dialog paints in the top layer
+         above it. */
+      .grain {
+        position: fixed;
+        inset: 0;
+        z-index: 3;
+        pointer-events: none;
+        background: radial-gradient(130% 130% at 50% 42%, transparent 58%, rgba(0, 0, 0, 0.42) 100%);
+      }
+      .grain::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+        opacity: 0.028;
+      }
+
       /* Hero */
       .hero {
         position: relative;
@@ -98,10 +108,11 @@ const repoDataJson = JSON.stringify(repoMap).replace(/</g, '\\u003c');
         flex-direction: column;
         justify-content: center;
         padding: 2rem;
+        overflow: hidden;
       }
       .hero-grid {
         position: relative;
-        z-index: 1;
+        z-index: 2;
         display: grid;
         grid-template-columns: 1.15fr 0.85fr;
         gap: 3rem;
@@ -111,55 +122,75 @@ const repoDataJson = JSON.stringify(repoMap).replace(/</g, '\\u003c');
         width: 100%;
       }
 
-      /* Network graphic */
-      .hero-net { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-      .net-edges path { fill: none; stroke: rgba(0, 217, 255, 0.13); stroke-width: 1; }
-      .net-packets path {
-        fill: none;
-        stroke: var(--signal);
-        stroke-width: 2;
-        stroke-linecap: round;
-        stroke-dasharray: 5 400;
-        stroke-dashoffset: 405;
-        opacity: 0;
+      /* Field — faint drifting hex data behind the whole page */
+      #field { position: fixed; inset: 0; z-index: 0; width: 100%; height: 100%; pointer-events: none; }
+      .glow {
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        pointer-events: none;
+        background: radial-gradient(58% 52% at 50% 46%, rgba(10, 10, 11, 0.72) 0%, rgba(10, 10, 11, 0) 72%);
       }
-      .net-nodes .node { fill: var(--amber); opacity: 0.45; }
-      .net-nodes .server { fill: var(--signal); opacity: 0.7; }
-      .net-nodes .ring { fill: none; stroke: rgba(0, 217, 255, 0.25); stroke-width: 1; }
-      @media (prefers-reduced-motion: no-preference) {
-        .net-packets path { animation: packet-run var(--dur) linear infinite; animation-delay: var(--d); }
-        .net-nodes .node { animation: node-pulse 4.5s ease-in-out infinite; animation-delay: var(--d); }
-        @keyframes packet-run {
-          0% { stroke-dashoffset: 405; opacity: 0; }
-          6% { opacity: 0.85; }
-          88% { opacity: 0.85; }
-          100% { stroke-dashoffset: 0; opacity: 0; }
-        }
-        @keyframes node-pulse {
-          0%, 100% { opacity: 0.3; }
-          50% { opacity: 0.85; }
-        }
-      }
-      .hero h1 {
+
+      /* Decode name */
+      .hero-name {
         font-family: var(--font-display);
-        font-size: clamp(2.5rem, 6vw, 5rem);
         font-weight: 700;
-        line-height: 1.05;
-        letter-spacing: -0.03em;
-        margin-bottom: 1.5rem;
-        background: linear-gradient(100deg, var(--signal), #7de8ff 45%, var(--amber));
-        -webkit-background-clip: text;
-        background-clip: text;
-        color: transparent;
+        font-size: clamp(3rem, 9vw, 5.5rem);
+        line-height: 1.04;
+        letter-spacing: -0.02em;
+        margin: 0 0 1.25rem;
+        color: var(--ghost);
+      }
+      .hero-name .line { display: block; }
+      .hero-name .caret {
+        display: inline-block;
+        width: 0.5em;
+        height: 0.95em;
+        margin-left: 0.14em;
+        vertical-align: -0.08em;
+        background: var(--signal);
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
       }
       .hero .subtitle {
         font-family: var(--font-data);
         font-size: 1.125rem;
         color: rgba(232, 232, 232, 0.65);
         max-width: 62ch;
-        margin-bottom: 3rem;
+        opacity: 0;
       }
-      .hero .stats { display: flex; gap: 3rem; font-family: var(--font-data); font-size: 1.25rem; color: var(--amber); }
+      @media (prefers-reduced-motion: no-preference) {
+        .hero-name .caret { animation: caret-blink 1.1s steps(2, start) infinite; }
+        .hero .subtitle { animation: fadeup 0.9s ease 0.7s forwards; }
+        @keyframes caret-blink { 50% { opacity: 0; } }
+        @keyframes fadeup {
+          from { opacity: 0; transform: translateY(8px); }
+          to { opacity: 1; transform: none; }
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .hero .subtitle { opacity: 1; }
+      }
+
+      /* Hero stats */
+      .hero .stats {
+        display: flex;
+        gap: 3rem;
+        margin-top: 1.5rem;
+        font-family: var(--font-data);
+        font-size: 1.25rem;
+        color: var(--amber);
+      }
       .stat-item { display: flex; flex-direction: column; gap: 0.25rem; }
       .stat-label {
         color: rgba(232, 232, 232, 0.4);
@@ -170,6 +201,7 @@ const repoDataJson = JSON.stringify(repoMap).replace(/</g, '\\u003c');
 
       /* Boot-log terminal */
       .terminal {
+        position: relative;
         background: rgba(10, 10, 11, 0.55);
         border: 1px solid rgba(255, 255, 255, 0.08);
         border-radius: 10px;
@@ -178,11 +210,36 @@ const repoDataJson = JSON.stringify(repoMap).replace(/</g, '\\u003c');
         box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
         overflow: hidden;
       }
+      /* Faint CRT scanlines: one dark line every 3px, over the text too, so
+         the panels read as screens rather than boxes. Static — no motion. */
+      .terminal::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        background: repeating-linear-gradient(
+          0deg,
+          rgba(0, 0, 0, 0.2) 0px,
+          rgba(0, 0, 0, 0.2) 1px,
+          transparent 1px,
+          transparent 3px
+        );
+      }
       .terminal-bar {
         padding: 0.625rem 1rem;
         border-bottom: 1px solid rgba(255, 255, 255, 0.06);
       }
       .terminal-title { font-family: var(--font-data); font-size: 0.6875rem; color: rgba(232, 232, 232, 0.45); }
+      .status-dot {
+        display: inline-block;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        margin-right: 0.5rem;
+        vertical-align: middle;
+        background: rgba(232, 232, 232, 0.15);
+      }
       .terminal-body {
         font-family: var(--font-data);
         font-size: 0.8125rem;
@@ -205,22 +262,49 @@ const repoDataJson = JSON.stringify(repoMap).replace(/</g, '\\u003c');
         vertical-align: text-bottom;
       }
       @media (prefers-reduced-motion: no-preference) {
-        .terminal-body .ln {
+        .hero .terminal-body .ln {
           animation: ln-in 0.28s ease forwards;
           animation-delay: calc(0.5s + var(--i) * 0.32s);
         }
-        .cursor { animation: blink 1.1s steps(2, start) infinite; animation-delay: 2.6s; }
+        .hero .cursor { animation: blink 1.1s steps(2, start) infinite; animation-delay: 2.6s; }
+        /* The dot lights as the [ok] server-online line (line 5) finishes
+           printing: 0.5s + 5 × 0.32s + 0.28s ≈ 2.4s. */
+        .hero .status-dot { animation: dot-on 0.45s ease 2.3s forwards; }
         @keyframes ln-in {
           from { opacity: 0; transform: translateY(4px); }
           to { opacity: 1; transform: none; }
         }
         @keyframes blink { 50% { opacity: 0; } }
+        @keyframes dot-on {
+          to { background: var(--signal); box-shadow: 0 0 8px rgba(0, 217, 255, 0.75); }
+        }
       }
       @media (prefers-reduced-motion: reduce) {
         .terminal-body .ln { opacity: 1; }
+        .status-dot { background: var(--signal); box-shadow: 0 0 8px rgba(0, 217, 255, 0.75); }
       }
-      @media (prefers-reduced-motion: reduce) {
-        .net-packets path { display: none; }
+
+      /* End-of-session log — the bookend to the boot log in the hero: the page
+         opens with a server coming online, it closes with the session exiting.
+         It prints when scrolled into view (the reveal observer adds .revealed),
+         and its cursor blinks three times then goes dark — the boot cursor
+         blinks forever because the server is waiting; this one ends because the
+         session is over. Sits on the live hex field, right above the signal-line
+         cut into the footer. min-height override: the boot log's 14.5rem body
+         would leave this three-line log mostly empty. */
+      .endbook { max-width: 42rem; margin: 0 auto; padding: 0 2rem 6rem; }
+      .end-log { min-height: 0; }
+      @media (prefers-reduced-motion: no-preference) {
+        html:not(.js) .end-log .ln { opacity: 1; }
+        html.js .end-terminal.revealed .end-log .ln {
+          animation: ln-in 0.28s ease forwards;
+          animation-delay: calc(0.45s + var(--i) * 0.24s);
+        }
+        html.js .end-terminal.revealed .cursor {
+          animation: blink 1.1s steps(2, start) 3, cursor-out 0.5s ease forwards;
+          animation-delay: 2s, 5.6s;
+        }
+        @keyframes cursor-out { to { opacity: 0; } }
       }
 
       /* Projects — fact-sheet cards */
@@ -275,7 +359,7 @@ const repoDataJson = JSON.stringify(repoMap).replace(/</g, '\\u003c');
         background: none;
         border: none;
         border-radius: inherit;
-        cursor: pointer;
+        cursor: crosshair;
       }
       .category {
         font-family: var(--font-data);
@@ -408,67 +492,86 @@ const repoDataJson = JSON.stringify(repoMap).replace(/</g, '\\u003c');
       .detail-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 
       @media (max-width: 768px) {
-        .hero h1 { font-size: clamp(1.75rem, 8vw, 3rem); }
+        .hero-name { font-size: clamp(2.5rem, 12vw, 3.5rem); }
         .hero-grid { grid-template-columns: 1fr; }
-        .hero .stats { flex-direction: column; gap: 1.5rem; }
         .project-grid { grid-template-columns: 1fr; }
         .cursor-glow { display: none; }
         .projects, .about { padding: 4rem 1.5rem; }
         .detail-panel { padding: 1.5rem; }
+        .hero .stats { flex-direction: column; gap: 1.5rem; }
+        .endbook { padding: 0 1.5rem 4rem; }
       }
       *:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
     </style>
+
+    <style is:global>
+      /* ===== Effects pass (2026-12-19): scroll reveals, signal line, polish =====
+         Global (unscoped) on purpose: some targets are spans created by JS at
+         runtime, which never carry the scoped-stylesheet attribute. */
+
+      ::selection { background: var(--signal); color: var(--void); }
+
+      html {
+        scrollbar-width: thin;
+        scrollbar-color: rgba(232, 232, 232, 0.18) transparent;
+      }
+      ::-webkit-scrollbar { width: 10px; }
+      ::-webkit-scrollbar-track { background: transparent; }
+      ::-webkit-scrollbar-thumb {
+        background: rgba(232, 232, 232, 0.16);
+        border: 3px solid var(--void);
+        border-radius: 8px;
+        background-clip: padding-box;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: rgba(0, 217, 255, 0.4);
+        background-clip: padding-box;
+      }
+
+      /* Scroll reveals: hidden only when JS is running and motion is allowed,
+         so the page is complete without JS and static under reduced motion.
+         The revealed state is a marker only — WAAPI plays the actual motion,
+         which keeps the cards' own hover transition untouched. */
+      @media (prefers-reduced-motion: no-preference) {
+        html.js .reveal:not(.revealed) { opacity: 0; transform: translateY(14px); }
+      }
+
+      /* Scramble residue, corruption flash, and glitch flash: these spans are
+         created by JS at runtime and never carry the scoped attribute, so the
+         colors live here. Color vocabulary: dim cyan = in-transit, rust =
+         corruption, bright cyan = signal. */
+      .dud { color: rgba(0, 217, 255, 0.5); }
+      .hero-name .corrupting { color: var(--rust); text-shadow: 0 0 10px rgba(217, 79, 61, 0.65); }
+      .hero-name .glitching { color: var(--signal); text-shadow: 0 0 10px rgba(0, 217, 255, 0.65); }
+
+      /* Detail panel content stagger (--sd set per element in the markup) */
+      @media (prefers-reduced-motion: no-preference) {
+        html.js .detail-panel .stg {
+          opacity: 0;
+          transform: translateY(6px);
+          transition: opacity 0.35s ease var(--sd, 0ms), transform 0.35s ease var(--sd, 0ms);
+        }
+        html.js .detail-panel.content-in .stg { opacity: 1; transform: none; }
+      }
+    </style>
+
+    <script is:inline>document.documentElement.classList.add('js');</script>
   </head>
   <body>
-    <div class="aurora" aria-hidden="true">
-      <i class="blob-1"></i>
-      <i class="blob-2"></i>
-      <i class="blob-3"></i>
-    </div>
+    <canvas id="field" aria-hidden="true"></canvas>
     <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div>
+    <div class="grain" aria-hidden="true"></div>
 
     <main>
       <section class="hero">
-        <svg class="hero-net" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-          <g class="net-edges">
-            <path d="M140 140 L330 70" />
-            <path d="M140 140 L280 320" />
-            <path d="M80 420 L280 320" />
-            <path d="M330 70 L520 200" />
-            <path d="M280 320 L520 200" />
-            <path d="M520 200 L640 460" />
-            <path d="M520 200 L900 120" />
-            <path d="M640 460 L1080 340" />
-            <path d="M900 120 L1080 340" />
-            <path d="M640 460 L780 600" />
-            <path d="M780 600 L1140 620" />
-            <path d="M1080 340 L1140 620" />
-          </g>
-          <g class="net-packets">
-            <path pathLength="400" style="--dur: 3.2s; --d: 0s" d="M140 140 L280 320" />
-            <path pathLength="400" style="--dur: 4.6s; --d: 1.4s" d="M280 320 L520 200" />
-            <path pathLength="400" style="--dur: 3.8s; --d: 0.7s" d="M520 200 L900 120" />
-            <path pathLength="400" style="--dur: 5.2s; --d: 2s" d="M640 460 L1080 340" />
-            <path pathLength="400" style="--dur: 4.2s; --d: 1s" d="M780 600 L1140 620" />
-          </g>
-          <g class="net-nodes">
-            <circle class="node server" style="--d: 0s" cx="140" cy="140" r="4" />
-            <circle class="ring" cx="140" cy="140" r="10" />
-            <circle class="node" style="--d: 1.2s" cx="330" cy="70" r="2.5" />
-            <circle class="node" style="--d: 2.1s" cx="80" cy="420" r="2.5" />
-            <circle class="node" style="--d: 0.6s" cx="280" cy="320" r="3" />
-            <circle class="node" style="--d: 1.7s" cx="520" cy="200" r="3" />
-            <circle class="node server" style="--d: 0.3s" cx="640" cy="460" r="4" />
-            <circle class="ring" cx="640" cy="460" r="10" />
-            <circle class="node" style="--d: 2.4s" cx="900" cy="120" r="2.5" />
-            <circle class="node" style="--d: 1.1s" cx="1080" cy="340" r="3" />
-            <circle class="node" style="--d: 0.9s" cx="780" cy="600" r="2.5" />
-            <circle class="node" style="--d: 1.9s" cx="1140" cy="620" r="2.5" />
-          </g>
-        </svg>
+        <div class="glow" aria-hidden="true"></div>
         <div class="hero-grid">
           <div class="hero-copy">
-            <h1>Sean<br />Streight</h1>
+            <h1 class="hero-name">
+              <span class="sr-only">Sean Streight</span>
+              <span class="line" aria-hidden="true"><span class="target">Sean</span></span>
+              <span class="line" aria-hidden="true"><span class="target">Streight</span><span class="caret"></span></span>
+            </h1>
             <p class="subtitle">
               Server emulators and protocol reconstructions for console and PC games,
               plus save-file editors, unlock tools, and repair scripts. Tested on both
@@ -477,15 +580,15 @@ const repoDataJson = JSON.stringify(repoMap).replace(/</g, '\\u003c');
             <div class="stats">
               <div class="stat-item">
                 <span class="stat-label">repositories</span>
-                <span>15</span>
+                <span class="stat-value" data-count={stats.publicRepos}>{stats.publicRepos}</span>
               </div>
               <div class="stat-item">
                 <span class="stat-label">server emulators</span>
-                <span>3</span>
+                <span class="stat-value" data-count={serverEmulators}>{serverEmulators}</span>
               </div>
               <div class="stat-item">
                 <span class="stat-label">active since</span>
-                <span>2025</span>
+                <span class="stat-value" data-count={stats.activeSince}>{stats.activeSince}</span>
               </div>
             </div>
           </div>
@@ -494,19 +597,22 @@ const repoDataJson = JSON.stringify(repoMap).replace(/</g, '\\u003c');
             role="img"
             aria-label="Boot log: mgo2server registers 83 of 112 client-to-server commands and comes online"
           >
-            <div class="terminal-bar"><span class="terminal-title">mgo2server</span></div>
+            <div class="terminal-bar"><span class="status-dot" aria-hidden="true"></span><span class="terminal-title">mgo2server</span></div>
             <pre class="terminal-body"><span class="ln t-plain" style="--i:0">$ ./mgo2server</span><span class="ln t-dim" style="--i:1">JVM 25, Netty, PostgreSQL</span><span class="ln" style="--i:2"><span class="t-tag">[cmd]</span>  83/112 client-to-server commands registered</span><span class="ln" style="--i:3"><span class="t-tag">[sess]</span> BLUS30109 session ready</span><span class="ln" style="--i:4"><span class="t-tag">[net]</span>  listening, awaiting handshake</span><span class="ln" style="--i:5"><span class="t-ok">[ok]</span>   server online</span><span class="ln" style="--i:6"><span class="cursor" aria-hidden="true"></span></span></pre>
           </div>
         </div>
       </section>
 
       <section class="projects">
-        <h2>Projects</h2>
+        <h2 class="reveal">
+          <span class="sr-only">Projects</span>
+          <span class="decode-copy" aria-hidden="true">Projects</span>
+        </h2>
         <p class="section-note">Ten original repositories, most recently pushed first. Click any card for the full record.</p>
         <div class="project-grid">
           {
             sorted.map((repo) => (
-              <article class="project-card" data-repo={repo.name}>
+              <article class="project-card reveal" data-repo={repo.name}>
                 <button
                   class="card-hit"
                   type="button"
@@ -538,7 +644,10 @@ const repoDataJson = JSON.stringify(repoMap).replace(/</g, '\\u003c');
       </section>
 
       <section class="about">
-        <h2>About the work</h2>
+        <h2 class="reveal">
+          <span class="sr-only">About the work</span>
+          <span class="decode-copy" aria-hidden="true">About the work</span>
+        </h2>
         <p>
           I'm Sean, and I work on game preservation: reimplementing shut-down multiplayer
           servers and building tools for save files and game data. The point is access: a
@@ -551,9 +660,23 @@ const repoDataJson = JSON.stringify(repoMap).replace(/</g, '\\u003c');
         </p>
       </section>
 
+      <div class="endbook">
+        <div
+          class="terminal end-terminal reveal"
+          role="img"
+          aria-label="End-of-session log: the session exits and ends"
+        >
+          <div class="terminal-bar"><span class="terminal-title">session</span></div>
+          <pre class="terminal-body end-log"><span class="ln t-plain" style="--i:0">$ exit</span><span class="ln" style="--i:1"><span class="t-ok">[ok]</span>   session ended</span><span class="ln" style="--i:2"><span class="cursor" aria-hidden="true"></span></span></pre>
+        </div>
+      </div>
+
       <footer>
         <p>
           <a href="https://github.com/comradesean">github.com/comradesean</a>
+        </p>
+        <p>
+          <a href="https://www.linkedin.com/in/sstreight">linkedin.com/in/sstreight</a>
         </p>
         <p>© 2026 Sean Streight · built with Astro</p>
       </footer>
@@ -562,9 +685,9 @@ const repoDataJson = JSON.stringify(repoMap).replace(/</g, '\\u003c');
     <dialog id="detail" aria-labelledby="detail-name">
       <div class="detail-panel" id="detail-panel">
         <button class="detail-close" id="detail-close" type="button">Close</button>
-        <p class="detail-category" id="detail-category"></p>
-        <h3 id="detail-name"></h3>
-        <dl class="detail-facts">
+        <p class="detail-category stg" id="detail-category" style="--sd: 0ms"></p>
+        <h3 class="stg" id="detail-name" style="--sd: 60ms"></h3>
+        <dl class="detail-facts stg" style="--sd: 120ms">
           <div>
             <dt>What it is</dt>
             <dd id="detail-what"></dd>
@@ -582,8 +705,8 @@ const repoDataJson = JSON.stringify(repoMap).replace(/</g, '\\u003c');
             <dd class="readme" id="detail-readme"></dd>
           </div>
         </dl>
-        <p class="detail-meta" id="detail-meta"></p>
-        <a class="detail-link" id="detail-link" href="#" target="_blank" rel="noopener">
+        <p class="detail-meta stg" id="detail-meta" style="--sd: 180ms"></p>
+        <a class="detail-link stg" id="detail-link" href="#" target="_blank" rel="noopener" style="--sd: 240ms">
           source on GitHub
         </a>
       </div>
@@ -663,11 +786,18 @@ const repoDataJson = JSON.stringify(repoMap).replace(/</g, '\\u003c');
         );
       }
 
+      function staggerIn() {
+        panel.classList.remove('content-in');
+        void panel.offsetHeight; // reflow so the hidden state registers before re-adding
+        panel.classList.add('content-in');
+      }
+
       function open(name: string, card: HTMLElement) {
         populate(name);
         activeCard = card;
         dialog.showModal();
         if (!reducedMotion.matches) morph(true);
+        staggerIn();
       }
 
       function finishClose() {
@@ -723,6 +853,299 @@ const repoDataJson = JSON.stringify(repoMap).replace(/</g, '\\u003c');
         window.addEventListener('pointerleave', () => {
           glow.style.opacity = '0';
         });
+      }
+    </script>
+
+    <script is:inline>
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const GLYPHS = '!<>-_\\/[]{}=+*^?#';
+      const glyph = () => GLYPHS[Math.floor(Math.random() * GLYPHS.length)];
+
+      /* ================= Decode: scramble-resolve headline ================= */
+      class TextScramble {
+        constructor(el) {
+          this.el = el;
+          this.update = this.update.bind(this);
+        }
+        setText(newText, delay = 0) {
+          this.frame = 0;
+          this.queue = [];
+          for (let i = 0; i < newText.length; i++) {
+            const end = delay + 6 + Math.floor(i * 2.2) + Math.floor(Math.random() * 18);
+            this.queue.push({ to: newText[i], end, char: null });
+          }
+          if (this.frameRequest) cancelAnimationFrame(this.frameRequest);
+          this.update();
+        }
+        update() {
+          let out = '';
+          let complete = 0;
+          for (const q of this.queue) {
+            if (this.frame >= q.end) {
+              complete++;
+              out += q.to;
+            } else {
+              if (!q.char || Math.random() < 0.25) q.char = glyph();
+              out += '<span class="dud">' + q.char + '</span>';
+            }
+          }
+          this.el.innerHTML = out;
+          if (complete === this.queue.length) {
+            this.el.innerHTML = this.queue.map((q) => q.to).join('');
+          } else {
+            this.frameRequest = requestAnimationFrame(this.update);
+            this.frame++;
+          }
+        }
+      }
+
+      function runDecode() {
+        const targets = document.querySelectorAll('.hero-name .target');
+        targets.forEach((el, i) => {
+          const fx = new TextScramble(el);
+          fx.setText(el.textContent, i * 8);
+        });
+        // once the intro has settled, split into letters and start ambient glitches
+        setTimeout(() => {
+          splitTargets();
+          scheduleGlitch();
+        }, 1400);
+      }
+
+      /* ---- ambient corruption: letters flicker and self-heal ---- */
+      function splitTargets() {
+        document.querySelectorAll('.hero-name .target').forEach((el) => {
+          const text = el.textContent;
+          el.innerHTML = '';
+          for (const ch of text) {
+            const s = document.createElement('span');
+            s.className = 'ch';
+            s.textContent = ch;
+            s.dataset.orig = ch;
+            el.appendChild(s);
+          }
+        });
+      }
+
+      function glitchOnce() {
+        const chars = document.querySelectorAll('.hero-name .ch');
+        if (!chars.length) return;
+        const n = 1 + Math.floor(Math.random() * 2); // one or two letters
+        const healed = [];
+        for (let k = 0; k < n; k++) {
+          const el = chars[Math.floor(Math.random() * chars.length)];
+          if (el.classList.contains('glitching') || el.classList.contains('corrupting')) continue;
+          el.classList.add('corrupting'); // rust: the letter is corrupted
+          el.textContent = glyph();
+          healed.push(el);
+        }
+        // corruption stabilizes to signal (cyan) before it heals
+        setTimeout(() => {
+          healed.forEach((el) => {
+            el.classList.remove('corrupting');
+            el.classList.add('glitching');
+          });
+        }, 120);
+        setTimeout(() => {
+          healed.forEach((el) => {
+            el.textContent = el.dataset.orig;
+            el.classList.remove('glitching');
+          });
+        }, 300 + Math.random() * 260); // heal
+      }
+
+      function scheduleGlitch() {
+        setTimeout(() => {
+          glitchOnce();
+          scheduleGlitch();
+        }, 1200 + Math.random() * 2200);
+      }
+
+      /* ================= Field: faint hex data background ================= */
+      const cv = document.getElementById('field');
+      const ctx = cv.getContext('2d');
+      const footerEl = document.querySelector('footer');
+      const cellW = 42, cellH = 22;
+      const font = '11px "IBM Plex Mono", monospace';
+      const ROWS = 260;
+      const labels = ['u32 len', 'u16 type', 'flags', 'crc32', 'header', 'payload', 'offset', 'count', '0x1F4', 'magic'];
+      let W = 0, H = 0, dpr = 1;
+      let cols = 0, rowsVisible = 0;
+      let grid = [];
+      let hl = null;
+      let nextHl = 1200;
+      let cutLine = 0; // document-space y where the field ends: the top of the footer
+
+      const hexByte = () => Math.floor(Math.random() * 256).toString(16).padStart(2, '0').toUpperCase();
+      const mod = (n, m) => ((n % m) + m) % m;
+
+      function regen() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const r = cv.getBoundingClientRect();
+        W = r.width; H = r.height;
+        cv.width = Math.round(W * dpr);
+        cv.height = Math.round(H * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        cols = Math.ceil(W / cellW) + 1;
+        rowsVisible = Math.ceil(H / cellH) + 2;
+        cutLine = footerEl.getBoundingClientRect().top + window.scrollY;
+        grid = [];
+        for (let r = 0; r < ROWS; r++) {
+          const row = [];
+          for (let c = 0; c < cols; c++) row.push(hexByte());
+          grid.push(row);
+        }
+      }
+
+      function draw(now) {
+        ctx.clearRect(0, 0, W, H);
+        // hard cut: nothing draws below the line where the credits begin
+        const cutY = cutLine - window.scrollY;
+        if (cutY <= 0) return;
+        let clipped = false;
+        if (cutY < H) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(0, 0, W, cutY);
+          ctx.clip();
+          clipped = true;
+        }
+        ctx.font = font;
+        ctx.textBaseline = 'alphabetic';
+
+        const scroll = reduced ? 0 : now * 0.012;
+        const baseRow = Math.floor(scroll / cellH);
+        const yOff = -(scroll % cellH);
+
+        let hlAlpha = 0;
+        if (hl) {
+          const p = reduced ? 0.55 : Math.min((now - hl.t0) / hl.dur, 1);
+          hlAlpha = Math.sin(p * Math.PI);
+        }
+
+        for (let i = 0; i <= rowsVisible; i++) {
+          const y = i * cellH + yOff;
+          const r = mod(baseRow + i, ROWS);
+          for (let c = 0; c < cols; c++) {
+            const x = c * cellW;
+            let alpha = 0.10;
+            if (hl && x >= hl.x - 6 && x <= hl.x + hl.w + 6 && y >= hl.y - cellH && y <= hl.y + hl.h + cellH) {
+              alpha = 0.10 + 0.5 * hlAlpha;
+            }
+            ctx.fillStyle = 'rgba(0, 217, 255, ' + alpha.toFixed(3) + ')';
+            ctx.fillText(grid[r][c], x + 6, y + cellH * 0.72);
+          }
+        }
+
+        if (hl) {
+          const a = Math.min(hlAlpha * 1.15, 1);
+          ctx.strokeStyle = 'rgba(0, 217, 255, ' + (a * 0.4).toFixed(3) + ')';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(hl.x - 6, hl.y - cellH * 0.9, hl.w + 12, hl.h + cellH * 1.4);
+          ctx.font = font;
+          ctx.fillStyle = 'rgba(255, 184, 0, ' + a.toFixed(3) + ')';
+          ctx.fillText(hl.label, hl.x, hl.y - cellH * 0.9 - 6);
+        }
+        if (clipped) ctx.restore();
+
+        // Signal line: the field's hard cut at the footer reads as an edge of signal
+        if (cutY < H && cutY > 0) {
+          const g = ctx.createLinearGradient(0, 0, W, 0);
+          g.addColorStop(0, 'rgba(0, 217, 255, 0)');
+          g.addColorStop(0.5, 'rgba(0, 217, 255, 0.45)');
+          g.addColorStop(1, 'rgba(0, 217, 255, 0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, cutY - 0.5, W, 1);
+        }
+      }
+
+      function tickHl(now) {
+        if (hl && now - hl.t0 > hl.dur) hl = null;
+        if (!hl && now > nextHl) {
+          const w = (4 + Math.floor(Math.random() * 6)) * cellW;
+          const h = (2 + Math.floor(Math.random() * 3)) * cellH;
+          const x = cellW * 2 + Math.random() * Math.max(W - w - cellW * 4, 10);
+          const y = Math.max(cellH * 2, cellH * 2 + Math.random() * Math.max(H - h - cellH * 5, 10));
+          hl = { x, y, w, h, t0: now, dur: 1700, label: labels[Math.floor(Math.random() * labels.length)] };
+          nextHl = now + 2800 + Math.random() * 2600;
+        }
+      }
+
+      function loop(now) { tickHl(now); draw(now); requestAnimationFrame(loop); }
+
+      function start() {
+        regen();
+        if (!reduced) {
+          requestAnimationFrame(loop);
+          runDecode();
+        } else {
+          // static frame with one fixed highlight so the concept still reads
+          hl = { x: W * 0.3, y: H * 0.62, w: cellW * 5, h: cellH * 3, t0: 0, dur: Infinity };
+          draw(performance.now());
+        }
+      }
+
+      window.addEventListener('resize', () => {
+        regen();
+        if (reduced) draw(performance.now());
+      });
+      // reduced motion draws one static frame; keep the cut accurate while scrolling
+      if (reduced) {
+        let redRaf = 0;
+        window.addEventListener('scroll', () => {
+          if (!redRaf) redRaf = requestAnimationFrame(() => { redRaf = 0; draw(performance.now()); });
+        }, { passive: true });
+      }
+      start();
+
+      /* ================= Scroll reveals ================= */
+      const revealEls = Array.from(document.querySelectorAll('.reveal'));
+      if (revealEls.length && !reduced && 'IntersectionObserver' in window) {
+        const io = new IntersectionObserver((entries) => {
+          let batch = 0;
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            const el = entry.target;
+            const delay = Math.min(batch++, 5) * 80; // stagger cards entering together, capped
+            el.classList.add('revealed');
+            el.animate(
+              [
+                { opacity: 0, transform: 'translateY(14px)' },
+                { opacity: 1, transform: 'none' },
+              ],
+              { duration: 550, delay, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' },
+            );
+            io.unobserve(el);
+            // headings decode-resolve their visual copy as they reveal
+            const copy = el.querySelector('.decode-copy');
+            if (copy && !copy.dataset.decoded) {
+              copy.dataset.decoded = '1';
+              const fx = new TextScramble(copy);
+              fx.setText(copy.textContent);
+            }
+          }
+        }, { threshold: 0.12, rootMargin: '0px 0px -8% 0px' });
+        revealEls.forEach((el) => io.observe(el));
+      } else if (revealEls.length) {
+        // reduced motion or no IntersectionObserver: everything is simply visible
+        revealEls.forEach((el) => el.classList.add('revealed'));
+      }
+
+      /* ================= Hero stats tick-up =================
+         Values are server-rendered (the final numbers ship in the HTML);
+         this only replays the count-up when motion is welcome. */
+      const statEls = Array.from(document.querySelectorAll('.stat-value'));
+      if (statEls.length && !reduced) {
+        for (const el of statEls) {
+          const target = Number(el.dataset.count);
+          const start = performance.now() + 700; // let the name decode settle first
+          const step = (now) => {
+            const p = Math.min(Math.max((now - start) / 900, 0), 1);
+            el.textContent = String(Math.round((1 - Math.pow(1 - p, 3)) * target));
+            if (p < 1) requestAnimationFrame(step);
+          };
+          requestAnimationFrame(step);
+        }
       }
     </script>
   </body>
