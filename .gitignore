@@ -26,3 +26,7 @@ pnpm-debug.log*
 # editor swap files
 *.kate-swp
 *.swp
+
+# agent-authored artifacts — local only, not part of the public repo
+/AGENTS.md
+/docs/superpowers/
