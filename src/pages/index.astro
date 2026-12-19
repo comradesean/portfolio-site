@@ -1,1152 +1,265 @@
 ---
 import { repos, forks } from '../data/repos';
-import excerptsJson from '../data/readme-excerpts.json';
 import statsJson from '../data/stats.json';
 
-const excerpts = excerptsJson as Record<string, string | null>;
+const stats = statsJson as { publicRepos: number; activeSince: string };
 const sorted = repos.slice().sort((a, b) => b.pushed.localeCompare(a.pushed));
-
-// Hero stats: repo count and dates come from the GitHub API via src/data/stats.json
-// (refresh with `node scripts/fetch-stats.mjs`). The server-emulator count is
-// curated — the API doesn't know categories.
-const stats = statsJson as {
-  fetchedAt: string;
-  publicRepos: number;
-  totalStars: number;
-  activeSince: string;
-  lastPush: string;
-};
 const serverEmulators = repos.filter((r) => r.category === 'server emulator').length;
-
-const repoMap = Object.fromEntries(
-  sorted.map((r) => [r.name, { ...r, readme: excerpts[r.name] ?? null }]),
-);
-const repoDataJson = JSON.stringify(repoMap).replace(/</g, '\\u003c');
 ---
 
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="icon" href="/favicon.ico" />
-    <meta name="viewport" content="width=device-width" />
-    <meta name="generator" content={Astro.generator} />
-    <title>Sean Streight — server emulators &amp; save-file tools</title>
-    <meta
-      name="description"
-      content="Server emulators for shut-down multiplayer, save-file tools, and repair scripts. GitHub: comradesean."
-    />
-    <meta property="og:title" content="Sean Streight — server emulators & save-file tools" />
-    <meta property="og:description" content="Server emulators, save-file tools, and repair scripts." />
-    <meta property="og:type" content="website" />
-    <meta name="theme-color" content="#0a0a0b" />
-    <style>
-      /* Must precede all other rules or browsers (and the bundler) drop it */
-      @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Outfit:wght@300;400;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap');
+<head>
+  <meta charset="utf-8" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="icon" href="/favicon.ico" />
+  <meta name="viewport" content="width=device-width" />
+  <meta name="generator" content={Astro.generator} />
+  <title>Sean Streight — server emulators &amp; save-file tools</title>
+  <meta
+    name="description"
+    content="Server emulators for shut-down multiplayer, save-file tools, and repair scripts. GitHub: comradesean."
+  />
+  <meta property="og:title" content="Sean Streight — server emulators & save-file tools" />
+  <meta property="og:description" content="Server emulators, save-file tools, and repair scripts." />
+  <meta property="og:type" content="website" />
+  <meta name="theme-color" content="#f2ecdd" />
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Archivo+Black&family=Archivo:ital,wght@0,400;0,600;0,800;1,400&family=Permanent+Marker&display=swap');
 
-      @property --angle {
-        syntax: '<angle>';
-        initial-value: 0deg;
-        inherits: false;
-      }
+    :root {
+      --paper: #f2ecdd;
+      --card: #fffdf4;
+      --ink: #191613;
+      --orange: #ff4b12;
+      --yellow: #ffe14d;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html { background: var(--paper); }
+    body { font-family: 'Archivo', sans-serif; color: var(--ink); line-height: 1.5; }
 
-      :root {
-        --void: #0a0a0b;
-        --signal: #00d9ff;
-        --amber: #ffb800;
-        --rust: #d94f3d;
-        --ghost: #e8e8e8;
-        --font-display: 'JetBrains Mono', monospace;
-        --font-body: 'Outfit', sans-serif;
-        --font-data: 'IBM Plex Mono', monospace;
-      }
-      * { margin: 0; padding: 0; box-sizing: border-box; }
-      html { background: var(--void); color: var(--ghost); font-family: var(--font-body); line-height: 1.6; }
-      body { min-height: 100vh; overflow-x: hidden; }
-      main { position: relative; z-index: 1; }
+    /* print halftone: faint dot grid sitting on the paper */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background-image: radial-gradient(rgba(25, 22, 19, 0.06) 1px, transparent 1.4px);
+      background-size: 16px 16px;
+    }
 
-      /* Cursor glow */
-      .cursor-glow {
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 480px;
-        height: 480px;
-        border-radius: 50%;
-        background: radial-gradient(circle, rgba(0, 217, 255, 0.05), transparent 65%);
-        pointer-events: none;
-        z-index: 2;
-        opacity: 0;
-        transition: opacity 0.4s ease;
-      }
+    main { position: relative; z-index: 1; max-width: 1060px; margin: 0 auto; padding: 0 22px; }
 
-      /* Grain + vignette: static film texture over the whole page — one fixed
-         layer, no JS, so it holds without JS and under reduced motion. Sits
-         above content and the cursor glow; the dialog paints in the top layer
-         above it. */
-      .grain {
-        position: fixed;
-        inset: 0;
-        z-index: 3;
-        pointer-events: none;
-        background: radial-gradient(130% 130% at 50% 42%, transparent 58%, rgba(0, 0, 0, 0.42) 100%);
-      }
-      .grain::before {
-        content: '';
-        position: absolute;
-        inset: 0;
-        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-        opacity: 0.028;
-      }
+    /* hero */
+    .hero { padding: 64px 0 44px; }
+    .hero h1 {
+      font-family: 'Archivo Black', sans-serif;
+      font-weight: 400;
+      font-size: clamp(3.2rem, 12vw, 7.75rem);
+      line-height: 0.92;
+      text-transform: uppercase;
+    }
+    .swipe { display: inline-block; background: var(--yellow); padding: 0.02em 0.12em; transform: rotate(-1.2deg); }
+    .hero .sub { max-width: 56ch; font-size: 1.0625rem; margin-top: 1.5rem; }
+    .spec {
+      margin-top: 1.7rem;
+      display: inline-block;
+      background: var(--card);
+      border: 3px solid var(--ink);
+      box-shadow: 5px 5px 0 var(--ink);
+      padding: 0.55rem 0.9rem;
+      font-weight: 600;
+      font-size: 0.8125rem;
+      max-width: 100%;
+    }
+    .spec em {
+      font-style: normal;
+      background: var(--orange);
+      color: var(--ink);
+      padding: 0.15em 0.5em;
+      margin-right: 0.7em;
+      font-weight: 800;
+      text-transform: uppercase;
+      font-size: 0.6875rem;
+      letter-spacing: 0.06em;
+    }
 
-      /* Hero */
-      .hero {
-        position: relative;
-        min-height: 92vh;
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        padding: 2rem;
-        overflow: hidden;
-      }
-      .hero-grid {
-        position: relative;
-        z-index: 2;
-        display: grid;
-        grid-template-columns: 1.15fr 0.85fr;
-        gap: 3rem;
-        align-items: center;
-        max-width: 1200px;
-        margin: 0 auto;
-        width: 100%;
-      }
+    /* stats — bordered blocks, one tilted */
+    .stats { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 2.4rem; align-items: center; }
+    .stat {
+      background: var(--card);
+      border: 3px solid var(--ink);
+      box-shadow: 6px 6px 0 var(--ink);
+      padding: 0.9rem 1.2rem;
+      min-width: 150px;
+    }
+    .stat:nth-child(2) { transform: rotate(0.8deg); }
+    .stat .n { font-family: 'Archivo Black', sans-serif; font-size: 2.1rem; line-height: 1; }
+    .stat .l { font-size: 0.6875rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.1em; margin-top: 0.4rem; }
+    .note { font-family: 'Permanent Marker', cursive; font-size: 1.05rem; transform: rotate(-2deg); margin-left: 0.4rem; }
 
-      /* Field — faint drifting hex data behind the whole page */
-      #field { position: fixed; inset: 0; z-index: 0; width: 100%; height: 100%; pointer-events: none; }
-      .glow {
-        position: absolute;
-        inset: 0;
-        z-index: 1;
-        pointer-events: none;
-        background: radial-gradient(58% 52% at 50% 46%, rgba(10, 10, 11, 0.72) 0%, rgba(10, 10, 11, 0) 72%);
-      }
+    /* sections */
+    section { border-top: 4px solid var(--ink); padding: 44px 0; }
+    h2 {
+      font-family: 'Archivo Black', sans-serif;
+      font-weight: 400;
+      font-size: clamp(1.9rem, 5vw, 3rem);
+      text-transform: uppercase;
+      line-height: 1;
+    }
+    .section-note { font-weight: 600; font-size: 0.875rem; margin: 0.8rem 0 2.2rem; max-width: 60ch; }
 
-      /* Decode name */
-      .hero-name {
-        font-family: var(--font-display);
-        font-weight: 700;
-        font-size: clamp(3rem, 9vw, 5.5rem);
-        line-height: 1.04;
-        letter-spacing: -0.02em;
-        margin: 0 0 1.25rem;
-        color: var(--ghost);
-      }
-      .hero-name .line { display: block; }
-      .hero-name .caret {
-        display: inline-block;
-        width: 0.5em;
-        height: 0.95em;
-        margin-left: 0.14em;
-        vertical-align: -0.08em;
-        background: var(--signal);
-      }
-      .sr-only {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        padding: 0;
-        margin: -1px;
-        overflow: hidden;
-        clip: rect(0, 0, 0, 0);
-        white-space: nowrap;
-        border: 0;
-      }
-      .hero .subtitle {
-        font-family: var(--font-data);
-        font-size: 1.125rem;
-        color: rgba(232, 232, 232, 0.65);
-        max-width: 62ch;
-        opacity: 0;
-      }
-      @media (prefers-reduced-motion: no-preference) {
-        .hero-name .caret { animation: caret-blink 1.1s steps(2, start) infinite; }
-        .hero .subtitle { animation: fadeup 0.9s ease 0.7s forwards; }
-        @keyframes caret-blink { 50% { opacity: 0; } }
-        @keyframes fadeup {
-          from { opacity: 0; transform: translateY(8px); }
-          to { opacity: 1; transform: none; }
-        }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        .hero .subtitle { opacity: 1; }
-      }
+    /* sticker cards */
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 22px; }
+    .card {
+      background: var(--card);
+      border: 3px solid var(--ink);
+      box-shadow: 7px 7px 0 var(--ink);
+      padding: 1.1rem 1.2rem 1.2rem;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .card:nth-child(odd) { transform: rotate(-0.6deg); }
+    .card:nth-child(even) { transform: rotate(0.5deg); }
+    .card:hover { transform: rotate(0deg) translate(-3px, -3px); box-shadow: 11px 11px 0 var(--orange); }
+    .cat {
+      display: inline-block;
+      background: var(--yellow);
+      font-size: 0.6875rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      padding: 0.15em 0.5em;
+      transform: rotate(-1deg);
+      margin-bottom: 0.75rem;
+    }
+    .card h3 { font-family: 'Archivo Black', sans-serif; font-weight: 400; font-size: 1.25rem; line-height: 1.15; margin-bottom: 0.5rem; overflow-wrap: anywhere; }
+    .card h3 a { color: inherit; text-decoration: none; }
+    .card h3 a:hover { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 3px; }
+    .card .what { font-size: 0.9375rem; margin-bottom: 0.7rem; }
+    .card .why { font-size: 0.875rem; }
+    .card .why .mk { font-family: 'Permanent Marker', cursive; font-size: 0.95rem; }
+    .card .meta {
+      margin-top: 0.95rem;
+      padding-top: 0.7rem;
+      border-top: 2px dashed rgba(25, 22, 19, 0.35);
+      font-size: 0.75rem;
+      font-weight: 600;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem 1rem;
+    }
+    .card .meta .lang::before {
+      content: '';
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      background: var(--orange);
+      margin-right: 0.45em;
+    }
 
-      /* Hero stats */
-      .hero .stats {
-        display: flex;
-        gap: 3rem;
-        margin-top: 1.5rem;
-        font-family: var(--font-data);
-        font-size: 1.25rem;
-        color: var(--amber);
-      }
-      .stat-item { display: flex; flex-direction: column; gap: 0.25rem; }
-      .stat-label {
-        color: rgba(232, 232, 232, 0.4);
-        text-transform: uppercase;
-        letter-spacing: 0.1em;
-        font-size: 0.75rem;
-      }
+    /* about */
+    .about p { max-width: 62ch; font-size: 1.0625rem; margin-bottom: 1.1rem; }
+    .about .hl { background: var(--yellow); padding: 0.05em 0.2em; }
 
-      /* Boot-log terminal */
-      .terminal {
-        position: relative;
-        background: rgba(10, 10, 11, 0.55);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 10px;
-        backdrop-filter: blur(14px);
-        -webkit-backdrop-filter: blur(14px);
-        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
-        overflow: hidden;
-      }
-      /* Faint CRT scanlines: one dark line every 3px, over the text too, so
-         the panels read as screens rather than boxes. Static — no motion. */
-      .terminal::after {
-        content: '';
-        position: absolute;
-        inset: 0;
-        border-radius: inherit;
-        pointer-events: none;
-        background: repeating-linear-gradient(
-          0deg,
-          rgba(0, 0, 0, 0.2) 0px,
-          rgba(0, 0, 0, 0.2) 1px,
-          transparent 1px,
-          transparent 3px
-        );
-      }
-      .terminal-bar {
-        padding: 0.625rem 1rem;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-      }
-      .terminal-title { font-family: var(--font-data); font-size: 0.6875rem; color: rgba(232, 232, 232, 0.45); }
-      .status-dot {
-        display: inline-block;
-        width: 7px;
-        height: 7px;
-        border-radius: 50%;
-        margin-right: 0.5rem;
-        vertical-align: middle;
-        background: rgba(232, 232, 232, 0.15);
-      }
-      .terminal-body {
-        font-family: var(--font-data);
-        font-size: 0.8125rem;
-        line-height: 2;
-        padding: 1.25rem 1.25rem 1.5rem;
-        min-height: 14.5rem;
-        margin: 0;
-        white-space: pre-wrap;
-      }
-      .terminal-body .ln { display: block; opacity: 0; }
-      .t-dim { color: rgba(232, 232, 232, 0.4); }
-      .t-plain { color: rgba(232, 232, 232, 0.78); }
-      .t-tag { color: var(--amber); }
-      .t-ok { color: var(--signal); }
-      .cursor {
-        display: inline-block;
-        width: 0.55em;
-        height: 1.05em;
-        background: var(--signal);
-        vertical-align: text-bottom;
-      }
-      @media (prefers-reduced-motion: no-preference) {
-        .hero .terminal-body .ln {
-          animation: ln-in 0.28s ease forwards;
-          animation-delay: calc(0.5s + var(--i) * 0.32s);
-        }
-        .hero .cursor { animation: blink 1.1s steps(2, start) infinite; animation-delay: 2.6s; }
-        /* The dot lights as the [ok] server-online line (line 5) finishes
-           printing: 0.5s + 5 × 0.32s + 0.28s ≈ 2.4s. */
-        .hero .status-dot { animation: dot-on 0.45s ease 2.3s forwards; }
-        @keyframes ln-in {
-          from { opacity: 0; transform: translateY(4px); }
-          to { opacity: 1; transform: none; }
-        }
-        @keyframes blink { 50% { opacity: 0; } }
-        @keyframes dot-on {
-          to { background: var(--signal); box-shadow: 0 0 8px rgba(0, 217, 255, 0.75); }
-        }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        .terminal-body .ln { opacity: 1; }
-        .status-dot { background: var(--signal); box-shadow: 0 0 8px rgba(0, 217, 255, 0.75); }
-      }
+    .forks { margin-top: 2.2rem; font-weight: 600; font-size: 0.8125rem; }
+    .forks a { color: var(--ink); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+    .forks a:hover { background: var(--yellow); }
 
-      /* End-of-session log — the bookend to the boot log in the hero: the page
-         opens with a server coming online, it closes with the session exiting.
-         It prints when scrolled into view (the reveal observer adds .revealed),
-         and its cursor blinks three times then goes dark — the boot cursor
-         blinks forever because the server is waiting; this one ends because the
-         session is over. Sits on the live hex field, right above the signal-line
-         cut into the footer. min-height override: the boot log's 14.5rem body
-         would leave this three-line log mostly empty. */
-      .endbook { max-width: 42rem; margin: 0 auto; padding: 0 2rem 6rem; }
-      .end-log { min-height: 0; }
-      @media (prefers-reduced-motion: no-preference) {
-        html:not(.js) .end-log .ln { opacity: 1; }
-        html.js .end-terminal.revealed .end-log .ln {
-          animation: ln-in 0.28s ease forwards;
-          animation-delay: calc(0.45s + var(--i) * 0.24s);
-        }
-        html.js .end-terminal.revealed .cursor {
-          animation: blink 1.1s steps(2, start) 3, cursor-out 0.5s ease forwards;
-          animation-delay: 2s, 5.6s;
-        }
-        @keyframes cursor-out { to { opacity: 0; } }
-      }
+    footer {
+      border-top: 4px solid var(--ink);
+      padding: 2.2rem 0 3rem;
+      font-weight: 600;
+      font-size: 0.8125rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem 1.6rem;
+      align-items: baseline;
+    }
+    footer a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+    footer a:hover { background: var(--yellow); }
 
-      /* Projects — fact-sheet cards */
-      .projects { padding: 6rem 2rem; max-width: 1200px; margin: 0 auto; }
-      .projects h2 { font-family: var(--font-display); font-size: 2.5rem; margin-bottom: 0.75rem; }
-      .section-note {
-        font-family: var(--font-data);
-        font-size: 0.875rem;
-        color: rgba(232, 232, 232, 0.45);
-        margin-bottom: 2.5rem;
-      }
-      .project-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
-        gap: 1.5rem;
-      }
-      .project-card {
-        position: relative;
-        border-radius: 12px;
-        padding: 1.5rem;
-        background: rgba(255, 255, 255, 0.03);
-        backdrop-filter: blur(14px);
-        -webkit-backdrop-filter: blur(14px);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.3s ease;
-      }
-      .project-card::before {
-        content: '';
-        position: absolute;
-        inset: -1px;
-        border-radius: 13px;
-        padding: 1px;
-        background: conic-gradient(from var(--angle), transparent 0%, var(--signal) 8%, transparent 20%, transparent 100%);
-        -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-        mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-        -webkit-mask-composite: xor;
-        mask-composite: exclude;
-        opacity: 0;
-        transition: opacity 0.35s ease;
-        pointer-events: none;
-      }
-      .project-card:hover { transform: translateY(-3px); background: rgba(255, 255, 255, 0.05); }
-      .project-card:hover::before { opacity: 1; }
-      @media (prefers-reduced-motion: no-preference) {
-        .project-card:hover::before { animation: spin-border 3.2s linear infinite; }
-        @keyframes spin-border { to { --angle: 360deg; } }
-      }
-      .card-hit {
-        position: absolute;
-        inset: 0;
-        z-index: 3;
-        background: none;
-        border: none;
-        border-radius: inherit;
-        cursor: crosshair;
-      }
-      .category {
-        font-family: var(--font-data);
-        font-size: 0.6875rem;
-        letter-spacing: 0.12em;
-        text-transform: uppercase;
-        color: rgba(232, 232, 232, 0.4);
-        margin-bottom: 0.5rem;
-      }
-      .project-card h3 { font-family: var(--font-display); font-size: 1.25rem; color: var(--signal); margin-bottom: 0.625rem; }
-      .project-card .what { color: rgba(232, 232, 232, 0.85); font-size: 0.9375rem; line-height: 1.5; margin-bottom: 0.625rem; }
-      .project-card .why {
-        color: rgba(232, 232, 232, 0.5);
-        font-size: 0.875rem;
-        line-height: 1.5;
-        margin-bottom: 1rem;
-      }
-      .project-card .why strong { color: rgba(232, 232, 232, 0.65); font-weight: 500; }
-      .meta {
-        display: flex;
-        gap: 1rem;
-        font-family: var(--font-data);
-        font-size: 0.8125rem;
-        color: rgba(232, 232, 232, 0.5);
-        flex-wrap: wrap;
-      }
-      .language { display: flex; align-items: center; gap: 0.375rem; }
-      .language::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--amber); }
-      .stars { color: var(--rust); }
+    a:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
 
-      .forks-note {
-        margin-top: 2.5rem;
-        font-family: var(--font-data);
-        font-size: 0.8125rem;
-        color: rgba(232, 232, 232, 0.45);
-      }
-      .forks-note a { color: var(--signal); text-decoration: none; }
-      .forks-note a:hover { text-decoration: underline; text-underline-offset: 3px; }
+    @media (max-width: 640px) {
+      .hero { padding-top: 48px; }
+      .note { margin-left: 0; }
+      .stat { min-width: 130px; flex: 1 1 40%; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .card { transition: none; }
+    }
+  </style>
+</head>
+<body>
 
-      /* About + footer */
-      .about { padding: 6rem 2rem; max-width: 800px; margin: 0 auto; }
-      .about h2 { font-family: var(--font-display); font-size: 2rem; margin-bottom: 2rem; }
-      .about p { font-size: 1.125rem; line-height: 1.7; color: rgba(232, 232, 232, 0.7); margin-bottom: 1.5rem; }
-      footer {
-        padding: 3rem 2rem;
-        text-align: center;
-        font-family: var(--font-data);
-        font-size: 0.875rem;
-        color: rgba(232, 232, 232, 0.4);
-        border-top: 1px solid rgba(255, 255, 255, 0.06);
-      }
-      footer a { color: var(--signal); text-decoration: none; }
-      footer a:hover { color: var(--amber); }
-
-      /* Detail dialog */
-      dialog {
-        border: none;
-        background: none;
-        padding: 0;
-        max-width: 100%;
-        max-height: 100%;
-        margin: auto;
-        color: var(--ghost);
-        overflow: visible;
-      }
-      dialog::backdrop { background: rgba(10, 10, 11, 0.72); backdrop-filter: blur(6px); }
-      dialog[open]::backdrop { animation: backdrop-in 0.35s ease; }
-      @keyframes backdrop-in { from { opacity: 0; } }
-      @media (prefers-reduced-motion: reduce) {
-        dialog[open]::backdrop { animation: none; }
-      }
-      .detail-panel {
-        width: min(880px, calc(100vw - 2rem));
-        max-height: calc(100vh - 3rem);
-        overflow-y: auto;
-        background: rgba(26, 26, 28, 0.92);
-        backdrop-filter: blur(20px);
-        -webkit-backdrop-filter: blur(20px);
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        border-radius: 14px;
-        padding: 2rem;
-        position: relative;
-      }
-      .detail-close {
-        position: absolute;
-        top: 1rem;
-        right: 1rem;
-        font-family: var(--font-data);
-        font-size: 0.75rem;
-        color: rgba(232, 232, 232, 0.5);
-        background: none;
-        border: 1px solid rgba(255, 255, 255, 0.12);
-        border-radius: 4px;
-        padding: 0.375rem 0.75rem;
-        cursor: pointer;
-      }
-      .detail-close:hover { color: var(--ghost); border-color: rgba(255, 255, 255, 0.3); }
-      .detail-category {
-        font-family: var(--font-data);
-        font-size: 0.6875rem;
-        letter-spacing: 0.12em;
-        text-transform: uppercase;
-        color: rgba(232, 232, 232, 0.4);
-        margin-bottom: 0.5rem;
-      }
-      .detail-panel h3 { font-family: var(--font-display); font-size: 1.5rem; color: var(--signal); margin-bottom: 1.5rem; }
-      .detail-facts { display: flex; flex-direction: column; gap: 1.25rem; margin-bottom: 1.5rem; }
-      .detail-facts dt {
-        font-family: var(--font-data);
-        font-size: 0.6875rem;
-        letter-spacing: 0.12em;
-        text-transform: uppercase;
-        color: rgba(232, 232, 232, 0.4);
-        margin-bottom: 0.25rem;
-      }
-      .detail-facts dd { font-size: 0.9375rem; line-height: 1.6; color: rgba(232, 232, 232, 0.8); }
-      .detail-facts dd.readme {
-        color: rgba(232, 232, 232, 0.6);
-        border-left: 2px solid rgba(0, 217, 255, 0.25);
-        padding-left: 0.875rem;
-        font-size: 0.875rem;
-      }
-      .detail-meta {
-        font-family: var(--font-data);
-        font-size: 0.8125rem;
-        color: rgba(232, 232, 232, 0.5);
-        margin-bottom: 1.25rem;
-      }
-      .detail-link { font-family: var(--font-data); font-size: 0.875rem; color: var(--signal); text-decoration: none; }
-      .detail-link:hover { text-decoration: underline; text-underline-offset: 3px; }
-
-      @media (max-width: 768px) {
-        .hero-name { font-size: clamp(2.5rem, 12vw, 3.5rem); }
-        .hero-grid { grid-template-columns: 1fr; }
-        .project-grid { grid-template-columns: 1fr; }
-        .cursor-glow { display: none; }
-        .projects, .about { padding: 4rem 1.5rem; }
-        .detail-panel { padding: 1.5rem; }
-        .hero .stats { flex-direction: column; gap: 1.5rem; }
-        .endbook { padding: 0 1.5rem 4rem; }
-      }
-      *:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
-    </style>
-
-    <style is:global>
-      /* ===== Effects pass (2026-12-19): scroll reveals, signal line, polish =====
-         Global (unscoped) on purpose: some targets are spans created by JS at
-         runtime, which never carry the scoped-stylesheet attribute. */
-
-      ::selection { background: var(--signal); color: var(--void); }
-
-      html {
-        scrollbar-width: thin;
-        scrollbar-color: rgba(232, 232, 232, 0.18) transparent;
-      }
-      ::-webkit-scrollbar { width: 10px; }
-      ::-webkit-scrollbar-track { background: transparent; }
-      ::-webkit-scrollbar-thumb {
-        background: rgba(232, 232, 232, 0.16);
-        border: 3px solid var(--void);
-        border-radius: 8px;
-        background-clip: padding-box;
-      }
-      ::-webkit-scrollbar-thumb:hover {
-        background: rgba(0, 217, 255, 0.4);
-        background-clip: padding-box;
-      }
-
-      /* Scroll reveals: hidden only when JS is running and motion is allowed,
-         so the page is complete without JS and static under reduced motion.
-         The revealed state is a marker only — WAAPI plays the actual motion,
-         which keeps the cards' own hover transition untouched. */
-      @media (prefers-reduced-motion: no-preference) {
-        html.js .reveal:not(.revealed) { opacity: 0; transform: translateY(14px); }
-      }
-
-      /* Scramble residue, corruption flash, and glitch flash: these spans are
-         created by JS at runtime and never carry the scoped attribute, so the
-         colors live here. Color vocabulary: dim cyan = in-transit, rust =
-         corruption, bright cyan = signal. */
-      .dud { color: rgba(0, 217, 255, 0.5); }
-      .hero-name .corrupting { color: var(--rust); text-shadow: 0 0 10px rgba(217, 79, 61, 0.65); }
-      .hero-name .glitching { color: var(--signal); text-shadow: 0 0 10px rgba(0, 217, 255, 0.65); }
-
-      /* Detail panel content stagger (--sd set per element in the markup) */
-      @media (prefers-reduced-motion: no-preference) {
-        html.js .detail-panel .stg {
-          opacity: 0;
-          transform: translateY(6px);
-          transition: opacity 0.35s ease var(--sd, 0ms), transform 0.35s ease var(--sd, 0ms);
-        }
-        html.js .detail-panel.content-in .stg { opacity: 1; transform: none; }
-      }
-    </style>
-
-    <script is:inline>document.documentElement.classList.add('js');</script>
-  </head>
-  <body>
-    <canvas id="field" aria-hidden="true"></canvas>
-    <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div>
-    <div class="grain" aria-hidden="true"></div>
-
-    <main>
-      <section class="hero">
-        <div class="glow" aria-hidden="true"></div>
-        <div class="hero-grid">
-          <div class="hero-copy">
-            <h1 class="hero-name">
-              <span class="sr-only">Sean Streight</span>
-              <span class="line" aria-hidden="true"><span class="target">Sean</span></span>
-              <span class="line" aria-hidden="true"><span class="target">Streight</span><span class="caret"></span></span>
-            </h1>
-            <p class="subtitle">
-              Server emulators and protocol reconstructions for console and PC games,
-              plus save-file editors, unlock tools, and repair scripts. Tested on both
-              emulators (RPCS3, 86Box) and real hardware.
-            </p>
-            <div class="stats">
-              <div class="stat-item">
-                <span class="stat-label">repositories</span>
-                <span class="stat-value" data-count={stats.publicRepos}>{stats.publicRepos}</span>
-              </div>
-              <div class="stat-item">
-                <span class="stat-label">server emulators</span>
-                <span class="stat-value" data-count={serverEmulators}>{serverEmulators}</span>
-              </div>
-              <div class="stat-item">
-                <span class="stat-label">active since</span>
-                <span class="stat-value" data-count={stats.activeSince}>{stats.activeSince}</span>
-              </div>
-            </div>
-          </div>
-          <div
-            class="terminal"
-            role="img"
-            aria-label="Boot log: mgo2server registers 83 of 112 client-to-server commands and comes online"
-          >
-            <div class="terminal-bar"><span class="status-dot" aria-hidden="true"></span><span class="terminal-title">mgo2server</span></div>
-            <pre class="terminal-body"><span class="ln t-plain" style="--i:0">$ ./mgo2server</span><span class="ln t-dim" style="--i:1">JVM 25, Netty, PostgreSQL</span><span class="ln" style="--i:2"><span class="t-tag">[cmd]</span>  83/112 client-to-server commands registered</span><span class="ln" style="--i:3"><span class="t-tag">[sess]</span> BLUS30109 session ready</span><span class="ln" style="--i:4"><span class="t-tag">[net]</span>  listening, awaiting handshake</span><span class="ln" style="--i:5"><span class="t-ok">[ok]</span>   server online</span><span class="ln" style="--i:6"><span class="cursor" aria-hidden="true"></span></span></pre>
-          </div>
-        </div>
-      </section>
-
-      <section class="projects">
-        <h2 class="reveal">
-          <span class="sr-only">Projects</span>
-          <span class="decode-copy" aria-hidden="true">Projects</span>
-        </h2>
-        <p class="section-note">Ten original repositories, most recently pushed first. Click any card for the full record.</p>
-        <div class="project-grid">
-          {
-            sorted.map((repo) => (
-              <article class="project-card reveal" data-repo={repo.name}>
-                <button
-                  class="card-hit"
-                  type="button"
-                  aria-haspopup="dialog"
-                  aria-label={`Open details for ${repo.name}`}
-                ></button>
-                <p class="category">{repo.category}</p>
-                <h3>{repo.name}</h3>
-                <p class="what">{repo.what}</p>
-                <p class="why"><strong>Why it exists:</strong> {repo.why}</p>
-                <div class="meta">
-                  <span class="language">{repo.language}</span>
-                  {repo.stars > 0 && <span class="stars">★ {repo.stars}</span>}
-                  <span>{repo.pushed}</span>
-                </div>
-              </article>
-            ))
-          }
-        </div>
-        <p class="forks-note">
-          Forks:{' '}
-          {forks.map((f, i) => (
-            <>
-              {i > 0 && ' · '}
-              <a href={f.url}>{f.name}</a>
-            </>
-          ))}
-        </p>
-      </section>
-
-      <section class="about">
-        <h2 class="reveal">
-          <span class="sr-only">About the work</span>
-          <span class="decode-copy" aria-hidden="true">About the work</span>
-        </h2>
-        <p>
-          I'm Sean, and I work on game preservation: reimplementing shut-down multiplayer
-          servers and building tools for save files and game data. A game should stay
-          playable after its publisher ends support.
-        </p>
-        <p>
-          The work is protocol reconstruction from game binaries and community research,
-          clean-room implementations, and save-file format tooling. Results are tested on
-          both emulators and real hardware. Protocol specs are written in Kaitai Struct.
-        </p>
-      </section>
-
-      <div class="endbook">
-        <div
-          class="terminal end-terminal reveal"
-          role="img"
-          aria-label="End-of-session log: the session exits and ends"
-        >
-          <div class="terminal-bar"><span class="terminal-title">session</span></div>
-          <pre class="terminal-body end-log"><span class="ln t-plain" style="--i:0">$ exit</span><span class="ln" style="--i:1"><span class="t-ok">[ok]</span>   session ended</span><span class="ln" style="--i:2"><span class="cursor" aria-hidden="true"></span></span></pre>
-        </div>
+  <main>
+    <header class="hero">
+      <h1>Sean<br /><span class="swipe">Streight</span></h1>
+      <p class="sub">
+        Server emulators and protocol reconstructions for console and PC games, plus
+        save-file editors, unlock tools, and repair scripts. Tested on both emulators
+        (RPCS3, 86Box) and real hardware.
+      </p>
+      <p class="spec"><em>specimen</em>mgo2server — 83/112 client-to-server commands registered · server online</p>
+      <div class="stats">
+        <div class="stat"><div class="n">{stats.publicRepos}</div><div class="l">repositories</div></div>
+        <div class="stat"><div class="n">{serverEmulators}</div><div class="l">server emulators</div></div>
+        <div class="stat"><div class="n">{stats.activeSince}</div><div class="l">active since</div></div>
+        <p class="note">← tested on emulators AND real hardware</p>
       </div>
+    </header>
 
-      <footer>
-        <p>
-          <a href="https://github.com/comradesean">github.com/comradesean</a>
-        </p>
-        <p>
-          <a href="https://www.linkedin.com/in/sstreight">linkedin.com/in/sstreight</a>
-        </p>
-        <p>© 2026 Sean Streight · built with Astro</p>
-      </footer>
-    </main>
-
-    <dialog id="detail" aria-labelledby="detail-name">
-      <div class="detail-panel" id="detail-panel">
-        <button class="detail-close" id="detail-close" type="button">Close</button>
-        <p class="detail-category stg" id="detail-category" style="--sd: 0ms"></p>
-        <h3 class="stg" id="detail-name" style="--sd: 60ms"></h3>
-        <dl class="detail-facts stg" style="--sd: 120ms">
-          <div>
-            <dt>What it is</dt>
-            <dd id="detail-what"></dd>
-          </div>
-          <div>
-            <dt>Why it exists</dt>
-            <dd id="detail-why"></dd>
-          </div>
-          <div>
-            <dt>How it works</dt>
-            <dd id="detail-how"></dd>
-          </div>
-          <div id="detail-readme-row">
-            <dt>From the README</dt>
-            <dd class="readme" id="detail-readme"></dd>
-          </div>
-        </dl>
-        <p class="detail-meta stg" id="detail-meta" style="--sd: 180ms"></p>
-        <a class="detail-link stg" id="detail-link" href="#" target="_blank" rel="noopener" style="--sd: 240ms">
-          source on GitHub
-        </a>
-      </div>
-    </dialog>
-
-    <script type="application/json" id="repo-data" set:html={repoDataJson}></script>
-
-    <script>
-      const data = JSON.parse(
-        document.getElementById('repo-data')!.textContent ?? '{}',
-      ) as Record<
-        string,
+    <section>
+      <h2>Projects</h2>
+      <p class="section-note">Ten original repositories, most recently pushed first. Titles link to source.</p>
+      <div class="grid">
         {
-          category: string;
-          what: string;
-          why: string;
-          how: string;
-          language: string;
-          stars: number;
-          forks: number;
-          pushed: string;
-          url: string;
-          readme: string | null;
+          sorted.map((repo) => (
+            <article class="card">
+              <p class="cat">{repo.category}</p>
+              <h3><a href={repo.url}>{repo.name}</a></h3>
+              <p class="what">{repo.what}</p>
+              <p class="why"><span class="mk">why it exists:</span> {repo.why}</p>
+              <p class="meta">
+                <span class="lang">{repo.language}</span>
+                {repo.stars > 0 && <span>★ {repo.stars}</span>}
+                <span>{repo.pushed}</span>
+              </p>
+            </article>
+          ))
         }
-      >;
+      </div>
+      <p class="forks">
+        Forks:{' '}
+        {forks.map((f, i) => (
+          <>
+            {i > 0 && ' · '}
+            <a href={f.url}>{f.name}</a>
+          </>
+        ))}
+      </p>
+    </section>
 
-      const dialog = document.getElementById('detail') as HTMLDialogElement;
-      const panel = document.getElementById('detail-panel') as HTMLElement;
-      const closeBtn = document.getElementById('detail-close') as HTMLButtonElement;
-      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-      let activeCard: HTMLElement | null = null;
-      let closing = false;
+    <section class="about">
+      <h2>About the work</h2>
+      <p>
+        I'm Sean, and I work on game preservation: reimplementing shut-down multiplayer
+        servers and building tools for save files and game data. A game should
+        <span class="hl">stay playable</span> after its publisher ends support.
+      </p>
+      <p>
+        The work is protocol reconstruction from game binaries and community research,
+        clean-room implementations, and save-file format tooling. Results are tested on
+        both emulators and real hardware. Protocol specs are written in Kaitai Struct.
+      </p>
+    </section>
 
-      function populate(name: string) {
-        const r = data[name];
-        if (!r) return;
-        (document.getElementById('detail-category') as HTMLElement).textContent = r.category;
-        (document.getElementById('detail-name') as HTMLElement).textContent = name;
-        (document.getElementById('detail-what') as HTMLElement).textContent = r.what;
-        (document.getElementById('detail-why') as HTMLElement).textContent = r.why;
-        (document.getElementById('detail-how') as HTMLElement).textContent = r.how;
-        const readmeRow = document.getElementById('detail-readme-row') as HTMLElement;
-        const readme = document.getElementById('detail-readme') as HTMLElement;
-        if (r.readme) {
-          readme.textContent = r.readme;
-          readmeRow.hidden = false;
-        } else {
-          readmeRow.hidden = true;
-        }
-        (document.getElementById('detail-meta') as HTMLElement).textContent =
-          `${r.language} · ★ ${r.stars} · ${r.forks} fork${r.forks === 1 ? '' : 's'} · pushed ${r.pushed}`;
-        (document.getElementById('detail-link') as HTMLAnchorElement).href = r.url;
-      }
-
-      // FLIP-style morph: the panel starts as the clicked card's box,
-      // then expands to fill the screen. Works in every browser.
-      function morph(expanding: boolean): Animation | null {
-        if (!activeCard) return null;
-        const cardRect = activeCard.getBoundingClientRect();
-        const panelRect = panel.getBoundingClientRect();
-        const dx = cardRect.left - panelRect.left;
-        const dy = cardRect.top - panelRect.top;
-        const sx = cardRect.width / panelRect.width;
-        const sy = cardRect.height / panelRect.height;
-        const start = {
-          transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`,
-          opacity: '0.4',
-          filter: 'blur(6px)',
-        };
-        const end = { transform: 'none', opacity: '1', filter: 'blur(0)' };
-        panel.style.transformOrigin = '0 0';
-        return panel.animate(
-          expanding ? [start, end] : [end, start],
-          expanding
-            ? { duration: 420, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' }
-            : { duration: 300, easing: 'cubic-bezier(0.4, 0, 0.6, 1)' },
-        );
-      }
-
-      function staggerIn() {
-        panel.classList.remove('content-in');
-        void panel.offsetHeight; // reflow so the hidden state registers before re-adding
-        panel.classList.add('content-in');
-      }
-
-      function open(name: string, card: HTMLElement) {
-        populate(name);
-        activeCard = card;
-        dialog.showModal();
-        if (!reducedMotion.matches) morph(true);
-        staggerIn();
-      }
-
-      function finishClose() {
-        closing = false;
-        dialog.close();
-        panel.style.transformOrigin = '';
-        activeCard = null;
-      }
-
-      function close() {
-        if (!dialog.open || closing) return;
-        if (activeCard && !reducedMotion.matches) {
-          closing = true;
-          const anim = morph(false);
-          if (anim) {
-            anim.finished.then(finishClose).catch(finishClose);
-            return;
-          }
-        }
-        finishClose();
-      }
-
-      document.querySelectorAll('.project-card').forEach((card) => {
-        const hit = card.querySelector('.card-hit') as HTMLButtonElement;
-        hit.addEventListener('click', () => open(card.dataset.repo!, card as HTMLElement));
-      });
-
-      closeBtn.addEventListener('click', close);
-
-      // Route Esc through the animated close
-      dialog.addEventListener('cancel', (e) => {
-        e.preventDefault();
-        close();
-      });
-
-      // Click on the backdrop (the dialog element itself) closes
-      dialog.addEventListener('click', (e) => {
-        if (e.target === dialog) close();
-      });
-
-      // Cursor glow
-      const glow = document.getElementById('cursor-glow');
-      if (glow && !reducedMotion.matches && window.matchMedia('(pointer: fine)').matches) {
-        let raf = 0;
-        window.addEventListener('pointermove', (e) => {
-          if (raf) return;
-          raf = requestAnimationFrame(() => {
-            glow.style.opacity = '1';
-            glow.style.transform = `translate(${e.clientX - 240}px, ${e.clientY - 240}px)`;
-            raf = 0;
-          });
-        });
-        window.addEventListener('pointerleave', () => {
-          glow.style.opacity = '0';
-        });
-      }
-    </script>
-
-    <script is:inline>
-      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const GLYPHS = '!<>-_\\/[]{}=+*^?#';
-      const glyph = () => GLYPHS[Math.floor(Math.random() * GLYPHS.length)];
-
-      /* ================= Decode: scramble-resolve headline ================= */
-      class TextScramble {
-        constructor(el) {
-          this.el = el;
-          this.update = this.update.bind(this);
-        }
-        setText(newText, delay = 0) {
-          this.frame = 0;
-          this.queue = [];
-          for (let i = 0; i < newText.length; i++) {
-            const end = delay + 6 + Math.floor(i * 2.2) + Math.floor(Math.random() * 18);
-            this.queue.push({ to: newText[i], end, char: null });
-          }
-          if (this.frameRequest) cancelAnimationFrame(this.frameRequest);
-          this.update();
-        }
-        update() {
-          let out = '';
-          let complete = 0;
-          for (const q of this.queue) {
-            if (this.frame >= q.end) {
-              complete++;
-              out += q.to;
-            } else {
-              if (!q.char || Math.random() < 0.25) q.char = glyph();
-              out += '<span class="dud">' + q.char + '</span>';
-            }
-          }
-          this.el.innerHTML = out;
-          if (complete === this.queue.length) {
-            this.el.innerHTML = this.queue.map((q) => q.to).join('');
-          } else {
-            this.frameRequest = requestAnimationFrame(this.update);
-            this.frame++;
-          }
-        }
-      }
-
-      function runDecode() {
-        const targets = document.querySelectorAll('.hero-name .target');
-        targets.forEach((el, i) => {
-          const fx = new TextScramble(el);
-          fx.setText(el.textContent, i * 8);
-        });
-        // once the intro has settled, split into letters and start ambient glitches
-        setTimeout(() => {
-          splitTargets();
-          scheduleGlitch();
-        }, 1400);
-      }
-
-      /* ---- ambient corruption: letters flicker and self-heal ---- */
-      function splitTargets() {
-        document.querySelectorAll('.hero-name .target').forEach((el) => {
-          const text = el.textContent;
-          el.innerHTML = '';
-          for (const ch of text) {
-            const s = document.createElement('span');
-            s.className = 'ch';
-            s.textContent = ch;
-            s.dataset.orig = ch;
-            el.appendChild(s);
-          }
-        });
-      }
-
-      function glitchOnce() {
-        const chars = document.querySelectorAll('.hero-name .ch');
-        if (!chars.length) return;
-        const n = 1 + Math.floor(Math.random() * 2); // one or two letters
-        const healed = [];
-        for (let k = 0; k < n; k++) {
-          const el = chars[Math.floor(Math.random() * chars.length)];
-          if (el.classList.contains('glitching') || el.classList.contains('corrupting')) continue;
-          el.classList.add('corrupting'); // rust: the letter is corrupted
-          el.textContent = glyph();
-          healed.push(el);
-        }
-        // corruption stabilizes to signal (cyan) before it heals
-        setTimeout(() => {
-          healed.forEach((el) => {
-            el.classList.remove('corrupting');
-            el.classList.add('glitching');
-          });
-        }, 120);
-        setTimeout(() => {
-          healed.forEach((el) => {
-            el.textContent = el.dataset.orig;
-            el.classList.remove('glitching');
-          });
-        }, 300 + Math.random() * 260); // heal
-      }
-
-      function scheduleGlitch() {
-        setTimeout(() => {
-          glitchOnce();
-          scheduleGlitch();
-        }, 1200 + Math.random() * 2200);
-      }
-
-      /* ================= Field: faint hex data background ================= */
-      const cv = document.getElementById('field');
-      const ctx = cv.getContext('2d');
-      const footerEl = document.querySelector('footer');
-      const cellW = 42, cellH = 22;
-      const font = '11px "IBM Plex Mono", monospace';
-      const ROWS = 260;
-      const labels = ['u32 len', 'u16 type', 'flags', 'crc32', 'header', 'payload', 'offset', 'count', '0x1F4', 'magic'];
-      let W = 0, H = 0, dpr = 1;
-      let cols = 0, rowsVisible = 0;
-      let grid = [];
-      let hl = null;
-      let nextHl = 1200;
-      let cutLine = 0; // document-space y where the field ends: the top of the footer
-
-      const hexByte = () => Math.floor(Math.random() * 256).toString(16).padStart(2, '0').toUpperCase();
-      const mod = (n, m) => ((n % m) + m) % m;
-
-      function regen() {
-        dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const r = cv.getBoundingClientRect();
-        W = r.width; H = r.height;
-        cv.width = Math.round(W * dpr);
-        cv.height = Math.round(H * dpr);
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        cols = Math.ceil(W / cellW) + 1;
-        rowsVisible = Math.ceil(H / cellH) + 2;
-        cutLine = footerEl.getBoundingClientRect().top + window.scrollY;
-        grid = [];
-        for (let r = 0; r < ROWS; r++) {
-          const row = [];
-          for (let c = 0; c < cols; c++) row.push(hexByte());
-          grid.push(row);
-        }
-      }
-
-      function draw(now) {
-        ctx.clearRect(0, 0, W, H);
-        // hard cut: nothing draws below the line where the credits begin
-        const cutY = cutLine - window.scrollY;
-        if (cutY <= 0) return;
-        let clipped = false;
-        if (cutY < H) {
-          ctx.save();
-          ctx.beginPath();
-          ctx.rect(0, 0, W, cutY);
-          ctx.clip();
-          clipped = true;
-        }
-        ctx.font = font;
-        ctx.textBaseline = 'alphabetic';
-
-        const scroll = reduced ? 0 : now * 0.012;
-        const baseRow = Math.floor(scroll / cellH);
-        const yOff = -(scroll % cellH);
-
-        let hlAlpha = 0;
-        if (hl) {
-          const p = reduced ? 0.55 : Math.min((now - hl.t0) / hl.dur, 1);
-          hlAlpha = Math.sin(p * Math.PI);
-        }
-
-        for (let i = 0; i <= rowsVisible; i++) {
-          const y = i * cellH + yOff;
-          const r = mod(baseRow + i, ROWS);
-          for (let c = 0; c < cols; c++) {
-            const x = c * cellW;
-            let alpha = 0.10;
-            if (hl && x >= hl.x - 6 && x <= hl.x + hl.w + 6 && y >= hl.y - cellH && y <= hl.y + hl.h + cellH) {
-              alpha = 0.10 + 0.5 * hlAlpha;
-            }
-            ctx.fillStyle = 'rgba(0, 217, 255, ' + alpha.toFixed(3) + ')';
-            ctx.fillText(grid[r][c], x + 6, y + cellH * 0.72);
-          }
-        }
-
-        if (hl) {
-          const a = Math.min(hlAlpha * 1.15, 1);
-          ctx.strokeStyle = 'rgba(0, 217, 255, ' + (a * 0.4).toFixed(3) + ')';
-          ctx.lineWidth = 1;
-          ctx.strokeRect(hl.x - 6, hl.y - cellH * 0.9, hl.w + 12, hl.h + cellH * 1.4);
-          ctx.font = font;
-          ctx.fillStyle = 'rgba(255, 184, 0, ' + a.toFixed(3) + ')';
-          ctx.fillText(hl.label, hl.x, hl.y - cellH * 0.9 - 6);
-        }
-        if (clipped) ctx.restore();
-
-        // Signal line: the field's hard cut at the footer reads as an edge of signal
-        if (cutY < H && cutY > 0) {
-          const g = ctx.createLinearGradient(0, 0, W, 0);
-          g.addColorStop(0, 'rgba(0, 217, 255, 0)');
-          g.addColorStop(0.5, 'rgba(0, 217, 255, 0.45)');
-          g.addColorStop(1, 'rgba(0, 217, 255, 0)');
-          ctx.fillStyle = g;
-          ctx.fillRect(0, cutY - 0.5, W, 1);
-        }
-      }
-
-      function tickHl(now) {
-        if (hl && now - hl.t0 > hl.dur) hl = null;
-        if (!hl && now > nextHl) {
-          const w = (4 + Math.floor(Math.random() * 6)) * cellW;
-          const h = (2 + Math.floor(Math.random() * 3)) * cellH;
-          const x = cellW * 2 + Math.random() * Math.max(W - w - cellW * 4, 10);
-          const y = Math.max(cellH * 2, cellH * 2 + Math.random() * Math.max(H - h - cellH * 5, 10));
-          hl = { x, y, w, h, t0: now, dur: 1700, label: labels[Math.floor(Math.random() * labels.length)] };
-          nextHl = now + 2800 + Math.random() * 2600;
-        }
-      }
-
-      function loop(now) { tickHl(now); draw(now); requestAnimationFrame(loop); }
-
-      function start() {
-        regen();
-        if (!reduced) {
-          requestAnimationFrame(loop);
-          runDecode();
-        } else {
-          // static frame with one fixed highlight so the concept still reads
-          hl = { x: W * 0.3, y: H * 0.62, w: cellW * 5, h: cellH * 3, t0: 0, dur: Infinity };
-          draw(performance.now());
-        }
-      }
-
-      window.addEventListener('resize', () => {
-        regen();
-        if (reduced) draw(performance.now());
-      });
-      // reduced motion draws one static frame; keep the cut accurate while scrolling
-      if (reduced) {
-        let redRaf = 0;
-        window.addEventListener('scroll', () => {
-          if (!redRaf) redRaf = requestAnimationFrame(() => { redRaf = 0; draw(performance.now()); });
-        }, { passive: true });
-      }
-      start();
-
-      /* ================= Scroll reveals ================= */
-      const revealEls = Array.from(document.querySelectorAll('.reveal'));
-      if (revealEls.length && !reduced && 'IntersectionObserver' in window) {
-        const io = new IntersectionObserver((entries) => {
-          let batch = 0;
-          for (const entry of entries) {
-            if (!entry.isIntersecting) continue;
-            const el = entry.target;
-            const delay = Math.min(batch++, 5) * 80; // stagger cards entering together, capped
-            el.classList.add('revealed');
-            el.animate(
-              [
-                { opacity: 0, transform: 'translateY(14px)' },
-                { opacity: 1, transform: 'none' },
-              ],
-              { duration: 550, delay, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' },
-            );
-            io.unobserve(el);
-            // headings decode-resolve their visual copy as they reveal
-            const copy = el.querySelector('.decode-copy');
-            if (copy && !copy.dataset.decoded) {
-              copy.dataset.decoded = '1';
-              const fx = new TextScramble(copy);
-              fx.setText(copy.textContent);
-            }
-          }
-        }, { threshold: 0.12, rootMargin: '0px 0px -8% 0px' });
-        revealEls.forEach((el) => io.observe(el));
-      } else if (revealEls.length) {
-        // reduced motion or no IntersectionObserver: everything is simply visible
-        revealEls.forEach((el) => el.classList.add('revealed'));
-      }
-
-      /* ================= Hero stats tick-up =================
-         Values are server-rendered (the final numbers ship in the HTML);
-         this only replays the count-up when motion is welcome. */
-      const statEls = Array.from(document.querySelectorAll('.stat-value'));
-      if (statEls.length && !reduced) {
-        for (const el of statEls) {
-          const target = Number(el.dataset.count);
-          const start = performance.now() + 700; // let the name decode settle first
-          const step = (now) => {
-            const p = Math.min(Math.max((now - start) / 900, 0), 1);
-            el.textContent = String(Math.round((1 - Math.pow(1 - p, 3)) * target));
-            if (p < 1) requestAnimationFrame(step);
-          };
-          requestAnimationFrame(step);
-        }
-      }
-    </script>
-  </body>
+    <footer>
+      <a href="https://github.com/comradesean">github.com/comradesean</a>
+      <a href="https://www.linkedin.com/in/sstreight">linkedin.com/in/sstreight</a>
+      <span>© 2026 Sean Streight · built with Astro</span>
+    </footer>
+  </main>
+</body>
 </html>
