@@ -1,0 +1,235 @@
+---
+// SPIKE 3/4 — cartridge shelf. Throwaway: delete once a direction lands.
+import { repos, forks } from '../../data/repos';
+import statsJson from '../../data/stats.json';
+
+const stats = statsJson as { publicRepos: number; activeSince: string };
+const sorted = repos.slice().sort((a, b) => b.pushed.localeCompare(a.pushed));
+const serverEmulators = repos.filter((r) => r.category === 'server emulator').length;
+
+const bandColors: Record<string, string> = {
+  'server emulator': '#2f4d8c',
+  'save-file tool': '#b3402e',
+  'repair tool': '#4a7040',
+  'unlock tool': '#c98a1b',
+};
+---
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width" />
+  <title>SPIKE 3/4 · cartridge shelf · Sean Streight</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Bungee&family=Archivo:wght@400;600;800&family=Space+Mono:wght@400;700&display=swap');
+
+    :root {
+      --shelf: #d3cec1;
+      --body: #26241f;
+      --body-dark: #191713;
+      --label: #f0e8d4;
+      --ink: #26241f;
+      --cream: #f0e8d4;
+      --mono: 'Space Mono', monospace;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html { background: var(--shelf); }
+    body { font-family: 'Archivo', sans-serif; color: var(--ink); line-height: 1.5; }
+
+    .switcher {
+      position: fixed; left: 10px; bottom: 10px; z-index: 99;
+      display: flex; gap: 2px; align-items: center;
+      background: var(--body-dark); color: var(--cream);
+      font: 700 11px/1 var(--mono); padding: 6px 8px; border-radius: 4px;
+    }
+    .switcher span { opacity: 0.55; margin-right: 6px; }
+    .switcher a { color: var(--cream); text-decoration: none; padding: 3px 5px; border-radius: 3px; }
+    .switcher a:hover { background: #3a372f; }
+    .switcher a[aria-current='page'] { background: #c98a1b; color: var(--body-dark); }
+
+    main { max-width: 1020px; margin: 0 auto; padding: 0 22px; }
+
+    /* hero: one oversized cartridge label on the shelf */
+    .hero {
+      margin-top: 52px;
+      background: var(--label);
+      border-radius: 8px;
+      padding: 0 0 1.6rem;
+      box-shadow: 0 8px 22px rgba(38, 36, 31, 0.22);
+      overflow: hidden;
+    }
+    .band { height: 14px; background: #2f4d8c; }
+    .hero-in { padding: 1.4rem 1.6rem 0; }
+    .hero h1 { font-family: 'Bungee', cursive; font-weight: 400; font-size: clamp(1.9rem, 6.5vw, 4rem); line-height: 1.04; }
+    .hero .sub { max-width: 58ch; font-size: 0.9375rem; margin-top: 1rem; }
+    .chips { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 1.3rem; }
+    .chip { border: 1.5px solid var(--ink); border-radius: 3px; padding: 0.35em 0.75em; font: 700 0.6875rem/1.2 var(--mono); text-transform: uppercase; }
+    .post {
+      margin: 1.4rem 1.6rem 0;
+      background: var(--body);
+      color: var(--cream);
+      border-radius: 4px;
+      padding: 0.65rem 0.9rem;
+      font: 400 0.75rem/1.5 var(--mono);
+    }
+    .post b { color: #e8b64c; font-weight: 700; }
+
+    .sec { margin-top: 3.4rem; }
+    h2 { font-family: 'Bungee', cursive; font-weight: 400; font-size: 1.35rem; letter-spacing: 0.02em; border-bottom: 3px solid var(--ink); padding-bottom: 0.55rem; display: inline-block; }
+    .sec-note { font-size: 0.8125rem; font-weight: 600; margin-top: 0.8rem; }
+
+    /* the shelf */
+    .shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 30px 22px; margin-top: 1.8rem; }
+    .cart {
+      position: relative;
+      background: var(--body);
+      border-radius: 10px 10px 5px 5px;
+      padding: 13px 12px 22px;
+      box-shadow: 0 5px 12px rgba(38, 36, 31, 0.25);
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+    .cart:hover { transform: translateY(-3px); box-shadow: 0 10px 20px rgba(38, 36, 31, 0.3); }
+    .cart::after {
+      content: '';
+      position: absolute;
+      bottom: 0; left: 50%;
+      transform: translateX(-50%);
+      width: 46%; height: 9px;
+      background: var(--body-dark);
+      border-radius: 4px 4px 0 0;
+    }
+    .led {
+      position: absolute; top: 11px; right: 11px;
+      width: 7px; height: 7px; border-radius: 50%;
+      background: #5a2a22;
+      transition: background 0.2s ease, box-shadow 0.2s ease;
+    }
+    .cart:hover .led { background: #ff4b3e; box-shadow: 0 0 8px 1px rgba(255, 75, 62, 0.8); }
+    .label { background: var(--label); border-radius: 3px; padding: 0; overflow: hidden; }
+    .label .band { height: 9px; background: var(--tab); }
+    .label-in { padding: 0.7rem 0.8rem 0.85rem; }
+    .cat { font: 700 0.5625rem/1 var(--mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--tab); }
+    .cart h3 { font-family: 'Bungee', cursive; font-weight: 400; font-size: 0.9rem; line-height: 1.25; margin: 0.45rem 0 0.5rem; overflow-wrap: anywhere; }
+    .cart h3 a { color: inherit; text-decoration: none; }
+    .cart h3 a:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+    .what { font-size: 0.8125rem; line-height: 1.45; }
+    .why { font-size: 0.75rem; line-height: 1.45; margin-top: 0.5rem; }
+    .why b { font-weight: 800; }
+    .molded { margin-top: 0.7rem; font: 400 0.625rem/1.4 var(--mono); color: rgba(240, 232, 212, 0.5); text-shadow: 0 1px 0 rgba(255, 255, 255, 0.05); }
+
+    .plate { background: var(--label); border-radius: 6px; padding: 1.5rem 1.5rem 1.6rem; max-width: 72ch; margin-top: 1.6rem; box-shadow: 0 5px 14px rgba(38, 36, 31, 0.18); }
+    .plate p { font-size: 0.9375rem; margin-bottom: 0.9rem; }
+    .plate p:last-child { margin-bottom: 0; }
+    .plate .fine { font: 400 0.6875rem/1.5 var(--mono); color: rgba(38, 36, 31, 0.6); }
+
+    .forks { margin-top: 1.6rem; font: 400 0.6875rem/1.8 var(--mono); }
+    .forks a { color: var(--ink); }
+
+    .foot { margin-top: 3.4rem; background: var(--body); color: var(--cream); border-radius: 6px; padding: 1.3rem 1.5rem 4.6rem; font: 400 0.75rem/1.9 var(--mono); }
+    .foot a { color: var(--cream); text-decoration: underline; text-underline-offset: 3px; }
+    .foot .fine { color: rgba(240, 232, 212, 0.5); margin-top: 0.5rem; }
+
+    a:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+    .foot a:focus-visible, .switcher a:focus-visible { outline-color: var(--cream); }
+
+    @media (max-width: 640px) {
+      .hero-in, .post { margin-left: 0; margin-right: 0; padding-left: 1.1rem; padding-right: 1.1rem; }
+      .post { margin-top: 1.2rem; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .cart, .led { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="switcher">
+    <span>spike chrome</span>
+    <a href="/portfolio-site/spikes">all</a>
+    <a href="/portfolio-site/spikes/zine">zine</a>
+    <a href="/portfolio-site/spikes/museum">museum</a>
+    <a href="/portfolio-site/spikes/cartridge" aria-current="page">cartridge</a>
+    <a href="/portfolio-site/spikes/warm">warm</a>
+    <a href="/portfolio-site/spikes/news">news</a>
+    <a href="/portfolio-site/spikes/sc2000">sc2000</a>
+    <a href="/portfolio-site/">live</a>
+  </div>
+
+  <main>
+    <header class="hero">
+      <div class="band" aria-hidden="true"></div>
+      <div class="hero-in">
+        <h1>Sean Streight</h1>
+        <p class="sub">
+          Server emulators and protocol reconstructions for console and PC games, plus
+          save-file editors, unlock tools, and repair scripts. Tested on both emulators
+          (RPCS3, 86Box) and real hardware.
+        </p>
+        <div class="chips">
+          <span class="chip">{stats.publicRepos} repositories</span>
+          <span class="chip">{serverEmulators} server emulators</span>
+          <span class="chip">active since {stats.activeSince}</span>
+        </div>
+      </div>
+      <p class="post"><b>SYS.CHECK</b> mgo2server: 83/112 client-to-server commands registered; BLUS30109 session ready; server online.</p>
+    </header>
+
+    <section class="sec">
+      <h2>Projects</h2>
+      <p class="sec-note">Ten original repositories, most recently pushed first. Titles link to source.</p>
+      <div class="shelf">
+        {
+          sorted.map((repo) => (
+            <article class="cart" style={`--tab: ${bandColors[repo.category]}`}>
+              <span class="led" aria-hidden="true"></span>
+              <div class="label">
+                <div class="band" aria-hidden="true"></div>
+                <div class="label-in">
+                  <p class="cat">{repo.category}</p>
+                  <h3><a href={repo.url}>{repo.name}</a></h3>
+                  <p class="what">{repo.what}</p>
+                  <p class="why"><b>Why it exists:</b> {repo.why}</p>
+                </div>
+              </div>
+              <p class="molded">{[repo.language, repo.stars > 0 ? `★${repo.stars}` : null, repo.pushed].filter(Boolean).join(' / ')}</p>
+            </article>
+          ))
+        }
+      </div>
+      <p class="forks">
+        Forks:{' '}
+        {forks.map((f, i) => (
+          <>
+            {i > 0 && ' / '}
+            <a href={f.url}>{f.name}</a>
+          </>
+        ))}
+      </p>
+    </section>
+
+    <section class="sec">
+      <h2>About the work</h2>
+      <div class="plate">
+        <p>
+          I'm Sean, and I work on game preservation: reimplementing shut-down multiplayer
+          servers and building tools for save files and game data. A game should stay
+          playable after its publisher ends support.
+        </p>
+        <p>
+          The work is protocol reconstruction from game binaries and community research,
+          clean-room implementations, and save-file format tooling. Results are tested on
+          both emulators and real hardware. Protocol specs are written in Kaitai Struct.
+        </p>
+        <p class="fine">Every claim on this shelf is sourced from public records.</p>
+      </div>
+    </section>
+
+    <footer class="foot">
+      <a href="https://github.com/comradesean">github.com/comradesean</a>
+      <br />
+      <a href="https://www.linkedin.com/in/sstreight">linkedin.com/in/sstreight</a>
+      <p class="fine">© 2026 Sean Streight · spike 3/4 · throwaway</p>
+    </footer>
+  </main>
+</body>
+</html>

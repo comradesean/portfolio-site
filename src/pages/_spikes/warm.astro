@@ -1,0 +1,240 @@
+---
+// SPIKE 4/4 — warm irregularity. Throwaway: delete once a direction lands.
+import { repos, forks } from '../../data/repos';
+import statsJson from '../../data/stats.json';
+
+const stats = statsJson as { publicRepos: number; activeSince: string };
+const sorted = repos.slice().sort((a, b) => b.pushed.localeCompare(a.pushed));
+const serverEmulators = repos.filter((r) => r.category === 'server emulator').length;
+---
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width" />
+  <title>SPIKE 4/4 · warm irregularity · Sean Streight</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT,WONK@9..144,300..900,0..100,0..1&family=Karla:ital,wght@0,400;0,600;0,700;1,400&display=swap');
+
+    :root {
+      --paper: #f6efdf;
+      --card: #fbf7ec;
+      --ink: #3b3226;
+      --marigold: #d99a2b;
+      --sage: #7d8b6a;
+      --wonk: 'WONK' 1, 'SOFT' 60;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html { background: var(--paper); }
+    body { font-family: 'Karla', sans-serif; color: var(--ink); line-height: 1.55; }
+
+    /* paper grain */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      opacity: 0.05;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='1'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+
+    .switcher {
+      position: fixed; left: 10px; bottom: 10px; z-index: 99;
+      display: flex; gap: 2px; align-items: center;
+      background: var(--ink); color: var(--paper);
+      font: 700 11px/1 'Karla', sans-serif; padding: 6px 8px; border-radius: 12px 5px 14px 6px / 6px 12px 5px 14px;
+    }
+    .switcher span { opacity: 0.55; margin-right: 6px; }
+    .switcher a { color: var(--paper); text-decoration: none; padding: 3px 5px; border-radius: 6px; }
+    .switcher a:hover { background: #57493a; }
+    .switcher a[aria-current='page'] { background: var(--marigold); color: var(--ink); }
+
+    main { position: relative; z-index: 1; max-width: 1000px; margin: 0 auto; padding: 0 22px; }
+
+    .wonk { font-family: 'Fraunces', serif; font-variation-settings: var(--wonk); font-weight: 600; }
+
+    .hero { padding: 60px 0 10px; }
+    .hero h1 { font-size: clamp(3rem, 10vw, 6.25rem); line-height: 0.98; letter-spacing: -0.01em; }
+    .hero .hl {
+      text-decoration: underline;
+      text-decoration-style: wavy;
+      text-decoration-color: var(--marigold);
+      text-decoration-thickness: 4px;
+      text-underline-offset: 8px;
+    }
+    .hero .sub { max-width: 56ch; font-size: 1.0625rem; margin-top: 1.6rem; }
+    .spec {
+      display: inline-block;
+      margin-top: 1.5rem;
+      border: 2px solid var(--sage);
+      border-radius: 14px 5px 16px 6px / 6px 15px 5px 14px;
+      padding: 0.6rem 1rem;
+      font-size: 0.8125rem;
+      font-weight: 600;
+      transform: rotate(-0.5deg);
+    }
+
+    .stats { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 2.2rem; }
+    .stat {
+      background: var(--card);
+      border: 2px solid rgba(59, 50, 38, 0.75);
+      border-radius: 16px 5px 18px 6px / 6px 16px 5px 18px;
+      padding: 0.9rem 1.3rem;
+      min-width: 150px;
+    }
+    .stat:nth-child(1) { transform: rotate(-0.7deg); }
+    .stat:nth-child(2) { transform: rotate(0.5deg); }
+    .stat:nth-child(3) { transform: rotate(-0.4deg); }
+    .stat .n { font-size: 2rem; line-height: 1.1; }
+    .stat .l { font-size: 0.75rem; font-weight: 700; margin-top: 0.2rem; }
+
+    .wave {
+      height: 10px;
+      margin: 3.4rem 0 0;
+      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='10' viewBox='0 0 60 10'%3E%3Cpath d='M0 5 Q 7.5 1 15 5 T 30 5 T 45 5 T 60 5' fill='none' stroke='%233b3226' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") repeat-x;
+      background-size: 60px 10px;
+      opacity: 0.8;
+    }
+
+    h2 { font-size: 1.9rem; margin-top: 1.6rem; }
+    .sec-note { font-size: 0.875rem; font-weight: 600; margin-top: 0.6rem; max-width: 62ch; }
+
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 26px 22px; margin-top: 2rem; }
+    .card {
+      background: var(--card);
+      border: 2px solid rgba(59, 50, 38, 0.8);
+      border-radius: 18px 6px 20px 7px / 7px 18px 6px 20px;
+      padding: 1.2rem 1.25rem 1.3rem;
+      transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+    }
+    .card:nth-child(odd) { transform: rotate(-0.4deg); }
+    .card:nth-child(even) { transform: rotate(0.5deg); }
+    .card:hover { transform: rotate(0deg) translateY(-2px); border-color: var(--ink); box-shadow: 0 7px 18px rgba(59, 50, 38, 0.13); }
+    .cat {
+      display: inline-block;
+      background: var(--marigold);
+      color: var(--ink);
+      border-radius: 10px 4px 12px 5px / 5px 10px 4px 12px;
+      font-size: 0.6875rem;
+      font-weight: 700;
+      padding: 0.2em 0.65em;
+      transform: rotate(-1deg);
+      margin-bottom: 0.7rem;
+    }
+    .card h3 { font-size: 1.25rem; line-height: 1.2; margin-bottom: 0.5rem; overflow-wrap: anywhere; }
+    .card h3 a { color: inherit; text-decoration: none; }
+    .card h3 a:hover { text-decoration: underline wavy var(--marigold) 2px; text-underline-offset: 4px; }
+    .card .what { font-size: 0.9375rem; margin-bottom: 0.65rem; }
+    .card .why { font-size: 0.875rem; }
+    .card .why b { font-family: 'Fraunces', serif; font-variation-settings: var(--wonk); font-style: italic; font-weight: 600; }
+    .card .meta { margin-top: 0.9rem; font-size: 0.75rem; font-weight: 700; color: rgba(59, 50, 38, 0.72); }
+
+    .about p { max-width: 62ch; font-size: 1.0625rem; margin-bottom: 1.05rem; }
+    .about .note { font-family: 'Fraunces', serif; font-variation-settings: var(--wonk); font-style: italic; font-size: 1.05rem; color: rgba(59, 50, 38, 0.75); display: inline-block; transform: rotate(-1deg); margin-top: 0.3rem; }
+
+    .forks { margin-top: 2.2rem; font-size: 0.8125rem; font-weight: 600; }
+    .forks a { color: var(--ink); text-decoration: underline; text-decoration-style: wavy; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+    .forks a:hover { text-decoration-color: var(--marigold); }
+
+    footer { padding: 2.4rem 0 5.5rem; font-size: 0.8125rem; font-weight: 600; display: flex; flex-wrap: wrap; gap: 0.6rem 1.6rem; align-items: baseline; }
+    footer a { color: var(--ink); text-decoration: underline; text-decoration-style: wavy; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+    footer a:hover { text-decoration-color: var(--marigold); }
+
+    a:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+    @media (max-width: 640px) {
+      .hero { padding-top: 44px; }
+      .stat { min-width: 130px; flex: 1 1 40%; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .card { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="switcher">
+    <span>spike chrome</span>
+    <a href="/portfolio-site/spikes">all</a>
+    <a href="/portfolio-site/spikes/zine">zine</a>
+    <a href="/portfolio-site/spikes/museum">museum</a>
+    <a href="/portfolio-site/spikes/cartridge">cartridge</a>
+    <a href="/portfolio-site/spikes/warm" aria-current="page">warm</a>
+    <a href="/portfolio-site/spikes/news">news</a>
+    <a href="/portfolio-site/spikes/sc2000">sc2000</a>
+    <a href="/portfolio-site/">live</a>
+  </div>
+
+  <main>
+    <header class="hero">
+      <h1 class="wonk">Sean <span class="hl">Streight</span></h1>
+      <p class="sub">
+        Server emulators and protocol reconstructions for console and PC games, plus
+        save-file editors, unlock tools, and repair scripts. Tested on both emulators
+        (RPCS3, 86Box) and real hardware.
+      </p>
+      <p class="spec">Specimen: mgo2server, 83/112 client-to-server commands registered, server online.</p>
+      <div class="stats">
+        <div class="stat"><div class="n wonk">{stats.publicRepos}</div><div class="l">repositories</div></div>
+        <div class="stat"><div class="n wonk">{serverEmulators}</div><div class="l">server emulators</div></div>
+        <div class="stat"><div class="n wonk">{stats.activeSince}</div><div class="l">active since</div></div>
+      </div>
+    </header>
+
+    <div class="wave" aria-hidden="true"></div>
+
+    <section>
+      <h2 class="wonk">Projects</h2>
+      <p class="sec-note">Ten original repositories, most recently pushed first. Titles link to source.</p>
+      <div class="grid">
+        {
+          sorted.map((repo) => (
+            <article class="card">
+              <p class="cat">{repo.category}</p>
+              <h3 class="wonk"><a href={repo.url}>{repo.name}</a></h3>
+              <p class="what">{repo.what}</p>
+              <p class="why"><b>why it exists:</b> {repo.why}</p>
+              <p class="meta">{[repo.language, repo.stars > 0 ? `★${repo.stars}` : null, repo.pushed].filter(Boolean).join(', ')}</p>
+            </article>
+          ))
+        }
+      </div>
+      <p class="forks">
+        Forks:{' '}
+        {forks.map((f, i) => (
+          <>
+            {i > 0 && ', '}
+            <a href={f.url}>{f.name}</a>
+          </>
+        ))}
+      </p>
+    </section>
+
+    <div class="wave" aria-hidden="true"></div>
+
+    <section class="about">
+      <h2 class="wonk">About the work</h2>
+      <p style="margin-top: 1.2rem;">
+        I'm Sean, and I work on game preservation: reimplementing shut-down multiplayer
+        servers and building tools for save files and game data. A game should stay
+        playable after its publisher ends support.
+      </p>
+      <p>
+        The work is protocol reconstruction from game binaries and community research,
+        clean-room implementations, and save-file format tooling. Results are tested on
+        both emulators and real hardware. Protocol specs are written in Kaitai Struct.
+      </p>
+      <p class="note">just the facts, no fairy tales ↑</p>
+    </section>
+
+    <div class="wave" aria-hidden="true"></div>
+
+    <footer>
+      <a href="https://github.com/comradesean">github.com/comradesean</a>
+      <a href="https://www.linkedin.com/in/sstreight">linkedin.com/in/sstreight</a>
+      <span>© 2026 Sean Streight · spike 4/4 · throwaway</span>
+    </footer>
+  </main>
+</body>
+</html>

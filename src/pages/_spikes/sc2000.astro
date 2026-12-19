@@ -1,0 +1,327 @@
+---
+// SPIKE 6/6 — SC2000 city paper, styled after imraf.github.io/real-mode. Throwaway.
+// Gray news container over a SimCity 2000 city backdrop, Playfair/Merriweather/Courier
+// Prime, ruled section heads, dense wire columns.
+import { repos, forks } from '../../data/repos';
+import statsJson from '../../data/stats.json';
+
+const stats = statsJson as { publicRepos: number; totalStars: number; activeSince: string };
+const sorted = repos.slice().sort((a, b) => b.pushed.localeCompare(a.pushed));
+const serverEmulators = repos.filter((r) => r.category === 'server emulator').length;
+
+// Front-page hierarchy: one lead, two secondaries, the rest as wire briefs.
+const byName = Object.fromEntries(repos.map((r) => [r.name, r]));
+const lead = byName['mgo2server'];
+const secondaryNames = ['tlou-factions-server', 'dso'];
+const secondaries = secondaryNames.map((n) => byName[n]);
+const briefs = sorted.filter((r) => r.name !== 'mgo2server' && !secondaryNames.includes(r.name));
+
+const byline = (r: { language: string; stars: number; pushed: string }) =>
+  [r.language, r.stars > 0 ? `★${r.stars}` : null, `pushed ${r.pushed}`].filter(Boolean).join(' · ');
+
+const headlines: Record<string, string> = {
+  mgo2server: 'Metal Gear Online 2 Server Rebuilt From the Ground Up',
+  'tlou-factions-server': 'Last of Us Factions Server Found Running Under RPCS3',
+  dso: 'Dark Souls Server Project Ships Clean-Room Reconstruction',
+  ACBrotherhoodEditor: 'Brotherhood Save Editor Decodes LZSS-Compressed Files',
+  AC2Editor: 'AC2 Toolkit Edits DLC Flags and uPlay Options',
+  'SimTheme-Park-Lost-Kingdom': 'Repair Tool Undoes 1998 Installer Corruption',
+  'ACWW-Letter-Editor': 'Wild World Letter Writer Ships for Animal Crossing Fans',
+  'FinalFantasyXV-Unlocker': 'FFXV Unlocker Revives Retired Twitch Prime Rewards',
+  'pokemon-gen3-mysterygift-tool': 'Mystery Gift Tool Chronicles Gen III Wonder Cards',
+  MysteryGiftInjector: 'Windows Injector Validates Aurora and Mystic Tickets',
+};
+---
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width" />
+  <title>SPIKE 6/6 · SC2000 paper · Sean Streight</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,400&family=Merriweather:ital,wght@0,300;0,400;0,700;1,400&family=Courier+Prime:ital,wght@0,400;0,700;1,400&display=swap');
+
+    :root {
+      --paper: #fdf6e3;
+      --gray: #c5c3c6;
+      --ink: #1a1917;
+      --faded: #33312e;
+      --display: 'Playfair Display', 'Times New Roman', serif;
+      --body: 'Merriweather', Georgia, serif;
+      --mono: 'Courier Prime', monospace;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: var(--body); color: var(--ink); line-height: 1.35;
+      background: url('https://imraf.github.io/real-mode/images/sc2000.jpg') no-repeat center center fixed;
+      background-size: cover;
+    }
+    a { color: inherit; text-decoration: none; border-bottom: 1px solid var(--ink); }
+    a:hover { background: rgba(0, 0, 0, 0.07); }
+    a:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+    .switcher {
+      position: fixed; left: 10px; bottom: 10px; z-index: 99;
+      display: flex; gap: 2px; align-items: center;
+      background: var(--ink); color: var(--paper);
+      font: 400 11px/1 var(--mono); padding: 6px 8px;
+    }
+    .switcher span { opacity: 0.55; margin-right: 6px; }
+    .switcher a { color: var(--paper); border-bottom: 0; padding: 3px 5px; }
+    .switcher a:hover { background: #3a3733; }
+    .switcher a[aria-current='page'] { background: var(--paper); color: var(--ink); font-weight: 700; }
+
+    .container {
+      max-width: 1000px; margin: 20px auto; background: var(--gray);
+      padding: 20px; border: 2px solid #000; box-shadow: 0 0 18px rgba(0, 0, 0, 0.4);
+    }
+
+    header { text-align: center; border-bottom: 4px double #000; margin-bottom: 6px; padding-bottom: 10px; }
+    .masthead {
+      font-family: var(--display); font-weight: 900; text-transform: uppercase;
+      font-size: clamp(2.4rem, 8.5vw, 4.8rem); line-height: 0.95;
+      letter-spacing: -3px; transform: scaleY(1.1); text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.12);
+    }
+    .tagline { font-family: var(--display); font-style: italic; font-size: 1.05rem; margin: 8px 0 12px; }
+    .subhead {
+      font-family: var(--mono); font-weight: 700; font-size: 0.7rem; letter-spacing: 0.4px;
+      border-top: 2px solid #000; border-bottom: 1px solid #000; padding: 5px 0;
+      display: flex; justify-content: space-between; gap: 1rem;
+    }
+
+    h2.sec {
+      font-family: var(--display); font-weight: 900; text-transform: uppercase; text-align: center;
+      font-size: 1.45rem; line-height: 0.1em; margin: 20px 0 18px; letter-spacing: -0.02em;
+    }
+    h2.sec span { background: var(--gray); padding: 0 12px; }
+
+    p { text-align: justify; hyphens: auto; font-size: 0.9rem; margin-bottom: 8px; }
+
+    .scoops { column-count: 2; column-gap: 18px; }
+    .scoop { break-inside: avoid; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px dotted var(--ink); }
+    .scoop.lead-item {
+      column-span: all; column-count: 2; column-gap: 22px;
+      border-bottom: 1px solid #000; padding-bottom: 12px; margin-bottom: 14px;
+    }
+    .scoop.lead-item h3 {
+      column-span: all; font-family: var(--display); font-weight: 900; text-transform: uppercase;
+      text-align: center; font-size: clamp(1.7rem, 4.4vw, 2.5rem); line-height: 0.95;
+      letter-spacing: -0.02em; margin-bottom: 10px;
+    }
+    .scoop.lead-item > p:first-of-type::first-letter {
+      float: left; font-family: var(--display); font-weight: 900;
+      font-size: 3.1rem; line-height: 0.8; padding-right: 7px;
+    }
+    .scoop h3 {
+      font-family: var(--display); font-weight: 900; text-transform: uppercase;
+      font-size: 1.2rem; line-height: 1; letter-spacing: -0.02em; margin-bottom: 4px;
+    }
+    .scoop h3 a, .feed h3 a { border-bottom: 0; }
+    .kicker { font-family: var(--mono); font-weight: 700; font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--faded); }
+    .reporter { display: block; text-align: right; font-family: var(--mono); font-style: italic; font-size: 0.68rem; color: var(--faded); margin-top: 2px; }
+
+    .feed { column-count: 3; column-gap: 18px; column-rule: 1px solid #9b989c; }
+    .feed article { break-inside: avoid; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px dotted var(--ink); }
+    .feed article h3 { font-family: var(--display); font-weight: 900; text-transform: uppercase; font-size: 1rem; line-height: 1.05; letter-spacing: -0.02em; margin-bottom: 3px; }
+    .feed article p { font-size: 0.8rem; line-height: 1.3; margin-bottom: 6px; }
+
+    .flair {
+      break-inside: avoid; border: 2px solid #000; padding: 9px; margin-bottom: 12px;
+      background: repeating-linear-gradient(45deg, rgba(0, 0, 0, 0.035), rgba(0, 0, 0, 0.035) 2px, transparent 2px, transparent 4px);
+    }
+    .flair h3 { font-family: var(--body); font-style: italic; font-weight: 700; font-size: 0.98rem; margin-bottom: 5px; }
+    .numrow { display: flex; justify-content: space-between; gap: 1rem; font-family: var(--mono); font-size: 0.74rem; padding: 2px 0; border-bottom: 1px dotted rgba(0, 0, 0, 0.45); }
+    .numrow:last-of-type { border-bottom: 0; }
+    .flair p { font-size: 0.8rem; margin-bottom: 0; }
+
+    details.tech { break-inside: avoid; margin-top: 6px; border-top: 1px dashed var(--ink); padding-top: 4px; }
+    details.tech summary { font-family: var(--mono); font-weight: 700; font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.06em; cursor: pointer; }
+    details.tech[open] summary { margin-bottom: 4px; }
+    .tech-in { font-size: 0.78rem; }
+    .tech-in p { text-align: left; margin-bottom: 4px; }
+    .tmeta { font-family: var(--mono); font-size: 0.66rem; color: var(--faded); }
+
+    .class-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    .class-grid li { list-style: none; border: 1px solid #000; padding: 8px; background: rgba(235, 235, 230, 0.85); }
+    .class-grid h4 { font-family: var(--display); font-weight: 900; font-size: 0.88rem; border-bottom: 1px solid #999; padding-bottom: 2px; margin-bottom: 4px; }
+    .class-grid .addr { font-family: var(--mono); font-size: 0.66rem; text-align: left; margin-bottom: 0; word-break: break-all; }
+
+    .letter .lcols { column-count: 2; column-gap: 22px; }
+
+    footer {
+      margin-top: 18px; border-top: 4px double #000; padding: 10px 0 6px; text-align: center;
+      font-family: var(--mono); font-size: 0.7rem; text-transform: uppercase;
+    }
+    footer p { text-align: center; margin-bottom: 4px; }
+    .colophon { text-transform: none; color: var(--faded); font-size: 0.66rem; }
+
+    @media (max-width: 768px) {
+      .container { margin: 10px; padding: 10px; }
+      .scoops { column-count: 1; }
+      .scoop.lead-item { column-count: 1; }
+      .feed { column-count: 1; }
+      .letter .lcols { column-count: 1; }
+      .class-grid { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 480px) {
+      .class-grid { grid-template-columns: 1fr; }
+      .subhead { flex-direction: column; gap: 4px; text-align: center; }
+    }
+  </style>
+</head>
+<body>
+  <div class="switcher">
+    <span>spike chrome</span>
+    <a href="/portfolio-site/spikes">all</a>
+    <a href="/portfolio-site/spikes/zine">zine</a>
+    <a href="/portfolio-site/spikes/museum">museum</a>
+    <a href="/portfolio-site/spikes/cartridge">cartridge</a>
+    <a href="/portfolio-site/spikes/warm">warm</a>
+    <a href="/portfolio-site/spikes/news">news</a>
+    <a href="/portfolio-site/spikes/sc2000" aria-current="page">sc2000</a>
+    <a href="/portfolio-site/">live</a>
+  </div>
+
+  <div class="container">
+    <header>
+      <h1 class="masthead">The Streight Times</h1>
+      <p class="tagline">Independent coverage of server rebuilds, save-file forensics and unlock-tool archaeology.</p>
+      <div class="subhead">
+        <span>Vol. XVII, No. 12 · Sat, Dec 19 2026 · Year-End Edition</span>
+        <span>Tested on RPCS3, 86Box &amp; real hardware · Cost: 640KB</span>
+      </div>
+    </header>
+
+    <h2 class="sec"><span>Front Page</span></h2>
+    <div class="scoops">
+      <article class="scoop lead-item">
+        <h3>{headlines['mgo2server']}</h3>
+        <p>{lead.what}</p>
+        <p>{lead.why}</p>
+        <details class="tech">
+          <summary>Technical notes</summary>
+          <div class="tech-in">
+            <p>{lead.how}</p>
+            <p class="tmeta">{byline(lead)}</p>
+            <p><a href={lead.url}>Full source on GitHub</a></p>
+          </div>
+        </details>
+        <span class="reporter">— by the preservation desk</span>
+      </article>
+      {
+        secondaries.map((repo) => (
+          <article class="scoop">
+            <p class="kicker">{repo.category}</p>
+            <h3><a href={repo.url}>{headlines[repo.name]}</a></h3>
+            <p>{repo.what}</p>
+            <p>{repo.why}</p>
+            <details class="tech">
+              <summary>Technical notes</summary>
+              <div class="tech-in">
+                <p>{repo.how}</p>
+                <p class="tmeta">{byline(repo)}</p>
+                <p><a href={repo.url}>Full source on GitHub</a></p>
+              </div>
+            </details>
+            <span class="reporter">— staff report</span>
+          </article>
+        ))
+      }
+    </div>
+
+    <h2 class="sec"><span>The Wire</span></h2>
+    <div class="feed">
+      <div class="flair">
+        <h3>The Year in Numbers</h3>
+        <div class="numrow"><span>Public repositories</span><b>{stats.publicRepos}</b></div>
+        <div class="numrow"><span>Total stars</span><b>{stats.totalStars}</b></div>
+        <div class="numrow"><span>Server emulators</span><b>{serverEmulators}</b></div>
+        <div class="numrow"><span>Active since</span><b>{stats.activeSince}</b></div>
+      </div>
+      {
+        briefs.slice(0, 3).map((repo) => (
+          <article>
+            <p class="kicker">{repo.category}</p>
+            <h3><a href={repo.url}>{headlines[repo.name]}</a></h3>
+            <p>{repo.what}</p>
+            <span class="reporter">— {byline(repo)}</span>
+            <details class="tech">
+              <summary>Technical notes</summary>
+              <div class="tech-in">
+                <p>{repo.how}</p>
+                <p class="tmeta">{byline(repo)}</p>
+                <p><a href={repo.url}>Full source on GitHub</a></p>
+              </div>
+            </details>
+          </article>
+        ))
+      }
+      <div class="flair">
+        <h3>Field Conditions</h3>
+        <p>All results tested on emulators (RPCS3, 86Box) and real hardware.</p>
+      </div>
+      {
+        briefs.slice(3).map((repo) => (
+          <article>
+            <p class="kicker">{repo.category}</p>
+            <h3><a href={repo.url}>{headlines[repo.name]}</a></h3>
+            <p>{repo.what}</p>
+            <span class="reporter">— {byline(repo)}</span>
+            <details class="tech">
+              <summary>Technical notes</summary>
+              <div class="tech-in">
+                <p>{repo.how}</p>
+                <p class="tmeta">{byline(repo)}</p>
+                <p><a href={repo.url}>Full source on GitHub</a></p>
+              </div>
+            </details>
+          </article>
+        ))
+      }
+    </div>
+
+    <h2 class="sec"><span>Forks Desk</span></h2>
+    <ul class="class-grid">
+      {
+        forks.map((f) => (
+          <li>
+            <h4>{f.name}</h4>
+            <p class="addr"><a href={f.url}>{f.url.replace('https://', '')}</a></p>
+          </li>
+        ))
+      }
+    </ul>
+
+    <h2 class="sec"><span>Letters to the Editor</span></h2>
+    <div class="flair letter">
+      <h3>RE: who writes all this?</h3>
+      <div class="lcols">
+        <p>
+          I'm Sean, and I work on game preservation: reimplementing shut-down multiplayer
+          servers and building tools for save files and game data. A game should stay
+          playable after its publisher ends support.
+        </p>
+        <p>
+          The work is protocol reconstruction from game binaries and community research,
+          clean-room implementations, and save-file format tooling. Results are tested on
+          both emulators and real hardware. Protocol specs are written in Kaitai Struct.
+        </p>
+      </div>
+    </div>
+
+    <footer>
+      <p>© The Streight Times · Est. 2010 · Printed on recycled tilemaps</p>
+      <p>
+        Published by Sean Streight — <a href="https://github.com/comradesean">github.com/comradesean</a>,
+        <a href="https://www.linkedin.com/in/sstreight">linkedin.com/in/sstreight</a>
+      </p>
+      <p class="colophon">
+        Set in Playfair Display, Merriweather and Courier Prime. City backdrop hotlinked
+        from imraf.github.io/real-mode (SimCity 2000 screenshot). Facts from api.github.com,
+        fetched 2026-12-19. Built with Astro. Spike 6/6, throwaway.
+      </p>
+    </footer>
+  </div>
+</body>
+</html>

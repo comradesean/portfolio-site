@@ -1,0 +1,216 @@
+---
+// SPIKE 2/4 — museum catalog index. Throwaway: delete once a direction lands.
+import { repos, forks } from '../../data/repos';
+import statsJson from '../../data/stats.json';
+
+const stats = statsJson as { publicRepos: number; activeSince: string };
+const sorted = repos.slice().sort((a, b) => b.pushed.localeCompare(a.pushed));
+const serverEmulators = repos.filter((r) => r.category === 'server emulator').length;
+
+const tabColors: Record<string, string> = {
+  'server emulator': '#9c2b19',
+  'save-file tool': '#3f5e8c',
+  'repair tool': '#5f7350',
+  'unlock tool': '#a8842c',
+};
+---
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width" />
+  <title>SPIKE 2/4 · museum catalog index · Sean Streight</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Special+Elite&display=swap');
+
+    :root {
+      --ivory: #f3f0e6;
+      --card: #faf8ef;
+      --ink: #2a2620;
+      --red: #9c2b19;
+      --rule: rgba(42, 38, 32, 0.3);
+      --faint: rgba(42, 38, 32, 0.62);
+      --serif: 'EB Garamond', Garamond, serif;
+      --type: 'Special Elite', 'Courier New', monospace;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html { background: var(--ivory); }
+    body { font-family: var(--serif); color: var(--ink); line-height: 1.55; font-size: 1.0625rem; }
+
+    .switcher {
+      position: fixed; left: 10px; bottom: 10px; z-index: 99;
+      display: flex; gap: 2px; align-items: center;
+      background: var(--ink); color: var(--ivory);
+      font: 600 11px/1 var(--type); padding: 6px 8px;
+    }
+    .switcher span { opacity: 0.55; margin-right: 6px; }
+    .switcher a { color: var(--ivory); text-decoration: none; padding: 3px 5px; }
+    .switcher a:hover { background: var(--red); }
+    .switcher a[aria-current='page'] { background: var(--red); }
+
+    main { max-width: 920px; margin: 0 auto; padding: 0 22px; }
+
+    .rule2 { height: 7px; border-top: 3px solid var(--ink); border-bottom: 1px solid var(--ink); }
+
+    .masthead { padding-top: 52px; }
+    .dateline { font-family: var(--type); font-size: 0.6875rem; color: var(--faint); margin-top: 0.9rem; }
+    .masthead h1 { font-weight: 600; font-size: clamp(2.8rem, 8vw, 5rem); line-height: 1.02; margin-top: 1.4rem; }
+    .sub { font-style: italic; font-size: 1.15rem; max-width: 58ch; margin-top: 1rem; }
+
+    .summary { display: flex; margin-top: 2.3rem; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 0.9rem 0; }
+    .sum { padding: 0 1.7rem; border-left: 1px solid var(--rule); }
+    .sum:first-child { border-left: 0; padding-left: 0; }
+    .sum .n { font-size: 1.9rem; font-weight: 600; line-height: 1; }
+    .sum .l { font-family: var(--type); font-size: 0.625rem; color: var(--faint); margin-top: 0.35rem; }
+
+    .exhibit { margin-top: 2rem; border-top: 1px solid var(--rule); padding-top: 1rem; max-width: 64ch; }
+    .ex-tag { font-variant: small-caps; letter-spacing: 0.06em; color: var(--red); font-weight: 600; font-size: 0.9375rem; }
+    .exhibit p { font-size: 0.9375rem; margin-top: 0.2rem; }
+
+    .sec { margin-top: 3.6rem; }
+    h2 { font-weight: 600; font-size: 1.75rem; margin-bottom: 0.7rem; }
+    .sec-note { font-family: var(--type); font-size: 0.6875rem; color: var(--faint); margin-top: 0.9rem; }
+
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 2.5rem 1.6rem; margin-top: 2.4rem; }
+    .card {
+      position: relative;
+      background: var(--card);
+      border: 1px solid rgba(42, 38, 32, 0.28);
+      padding: 1.5rem 1.35rem 1.15rem;
+      transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+    }
+    .card:hover { transform: translateY(-2px); border-color: rgba(42, 38, 32, 0.5); box-shadow: 0 4px 14px rgba(42, 38, 32, 0.09); }
+    .tab { position: absolute; top: -13px; left: 16px; width: 62px; height: 13px; background: var(--tab); border-radius: 3px 3px 0 0; }
+    .acc { font-family: var(--type); font-size: 0.6875rem; color: var(--faint); letter-spacing: 0.03em; }
+    .acc .catname { color: var(--tab); margin-left: 0.6rem; }
+    .card h3 { font-weight: 600; font-size: 1.3rem; line-height: 1.2; margin: 0.55rem 0 0.5rem; overflow-wrap: anywhere; }
+    .card h3 a { color: inherit; text-decoration: none; }
+    .card h3 a:hover { color: var(--red); }
+    .what { font-size: 0.9375rem; }
+    .why { font-size: 0.9375rem; margin-top: 0.55rem; }
+    .wl { font-variant: small-caps; letter-spacing: 0.04em; color: var(--faint); }
+    .meta { font-family: var(--type); font-size: 0.6875rem; color: var(--faint); margin-top: 0.95rem; padding-top: 0.65rem; border-top: 1px solid rgba(42, 38, 32, 0.15); }
+
+    .about p { max-width: 64ch; margin-bottom: 1rem; }
+    .about p:first-of-type::first-letter {
+      font-size: 3.3em; line-height: 0.78; float: left;
+      padding-right: 0.09em; color: var(--red); font-weight: 600;
+    }
+    .mn { font-style: italic; color: var(--faint); display: inline-block; transform: rotate(-0.8deg); margin-top: 0.4rem; }
+
+    .forks { margin-top: 2.4rem; font-family: var(--type); font-size: 0.6875rem; color: var(--faint); }
+    .forks a { color: var(--red); text-decoration: none; }
+    .forks a:hover { text-decoration: underline; }
+
+    footer { margin-top: 3.6rem; border-top: 3px solid var(--ink); padding: 1.6rem 0 4.5rem; }
+    .flinks { display: flex; gap: 1.6rem; font-family: var(--type); font-size: 0.75rem; }
+    .flinks a { color: var(--ink); text-decoration: none; }
+    .flinks a:hover { color: var(--red); }
+    .colophon { font-family: var(--type); font-size: 0.6875rem; color: var(--faint); margin-top: 0.9rem; max-width: 72ch; }
+
+    a:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+
+    @media (max-width: 640px) {
+      .summary { flex-direction: column; }
+      .sum { border-left: 0; padding: 0.5rem 0; }
+      .sum + .sum { border-top: 1px solid var(--rule); }
+      .sum:first-child { padding-top: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .card { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="switcher">
+    <span>spike chrome</span>
+    <a href="/portfolio-site/spikes">all</a>
+    <a href="/portfolio-site/spikes/zine">zine</a>
+    <a href="/portfolio-site/spikes/museum" aria-current="page">museum</a>
+    <a href="/portfolio-site/spikes/cartridge">cartridge</a>
+    <a href="/portfolio-site/spikes/warm">warm</a>
+    <a href="/portfolio-site/spikes/news">news</a>
+    <a href="/portfolio-site/spikes/sc2000">sc2000</a>
+    <a href="/portfolio-site/">live</a>
+  </div>
+
+  <main>
+    <header class="masthead">
+      <div class="rule2" aria-hidden="true"></div>
+      <p class="dateline">Catalog, compiled December 2026</p>
+      <h1>Sean Streight</h1>
+      <p class="sub">
+        Server emulators and protocol reconstructions for console and PC games, plus
+        save-file editors, unlock tools, and repair scripts. Tested on both emulators
+        (RPCS3, 86Box) and real hardware.
+      </p>
+      <div class="summary">
+        <div class="sum"><div class="n">{stats.publicRepos}</div><div class="l">repositories</div></div>
+        <div class="sum"><div class="n">{serverEmulators}</div><div class="l">server emulators</div></div>
+        <div class="sum"><div class="n">{stats.activeSince}</div><div class="l">active since</div></div>
+      </div>
+      <figure class="exhibit">
+        <figcaption class="ex-tag">Exhibit</figcaption>
+        <p>mgo2server boot log: 83/112 client-to-server commands registered; BLUS30109 session ready; server online.</p>
+      </figure>
+    </header>
+
+    <section class="sec">
+      <h2>The collection</h2>
+      <div class="rule2" aria-hidden="true"></div>
+      <p class="sec-note">Ten original repositories, most recently pushed first. Titles link to source.</p>
+      <div class="cards">
+        {
+          sorted.map((repo, i) => (
+            <article class="card" style={`--tab: ${tabColors[repo.category]}`}>
+              <span class="tab" aria-hidden="true"></span>
+              <p class="acc">ACC. 2026.{String(i + 1).padStart(3, '0')}<span class="catname">{repo.category}</span></p>
+              <h3><a href={repo.url}>{repo.name}</a></h3>
+              <p class="what">{repo.what}</p>
+              <p class="why"><span class="wl">Why it exists.</span> {repo.why}</p>
+              <p class="meta">{[repo.language, repo.stars > 0 ? `★${repo.stars}` : null, repo.pushed].filter(Boolean).join(' / ')}</p>
+            </article>
+          ))
+        }
+      </div>
+      <p class="forks">
+        Forks:{' '}
+        {forks.map((f, i) => (
+          <>
+            {i > 0 && ' / '}
+            <a href={f.url}>{f.name}</a>
+          </>
+        ))}
+      </p>
+    </section>
+
+    <section class="sec about">
+      <h2>Note on the work</h2>
+      <div class="rule2" aria-hidden="true"></div>
+      <p style="margin-top: 1.2rem;">
+        I'm Sean, and I work on game preservation: reimplementing shut-down multiplayer
+        servers and building tools for save files and game data. A game should stay
+        playable after its publisher ends support.
+      </p>
+      <p>
+        The work is protocol reconstruction from game binaries and community research,
+        clean-room implementations, and save-file format tooling. Results are tested on
+        both emulators and real hardware. Protocol specs are written in Kaitai Struct.
+      </p>
+      <p class="mn">Every entry sourced from public records.</p>
+    </section>
+
+    <footer>
+      <p class="flinks">
+        <a href="https://github.com/comradesean">github.com/comradesean</a>
+        <a href="https://www.linkedin.com/in/sstreight">linkedin.com/in/sstreight</a>
+      </p>
+      <p class="colophon">
+        Set in EB Garamond and Special Elite. Facts from api.github.com, fetched
+        2026-12-19. Built with Astro. Spike 2/4, throwaway.
+      </p>
+    </footer>
+  </main>
+</body>
+</html>

@@ -1,0 +1,288 @@
+---
+// SPIKE 1/4 — neo-brutalist zine. Throwaway: delete once a direction lands.
+import { repos, forks } from '../../data/repos';
+import statsJson from '../../data/stats.json';
+
+const stats = statsJson as { publicRepos: number; activeSince: string };
+const sorted = repos.slice().sort((a, b) => b.pushed.localeCompare(a.pushed));
+const serverEmulators = repos.filter((r) => r.category === 'server emulator').length;
+---
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width" />
+  <title>SPIKE 1/4 · neo-brutalist zine · Sean Streight</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Archivo+Black&family=Archivo:ital,wght@0,400;0,600;0,800;1,400&family=Permanent+Marker&display=swap');
+
+    :root {
+      --paper: #f2ecdd;
+      --card: #fffdf4;
+      --ink: #191613;
+      --orange: #ff4b12;
+      --yellow: #ffe14d;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html { background: var(--paper); }
+    body { font-family: 'Archivo', sans-serif; color: var(--ink); line-height: 1.5; }
+
+    /* print halftone: faint dot grid sitting on the paper */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background-image: radial-gradient(rgba(25, 22, 19, 0.06) 1px, transparent 1.4px);
+      background-size: 16px 16px;
+    }
+
+    /* spike chrome — not part of the design */
+    .switcher {
+      position: fixed;
+      left: 10px;
+      bottom: 10px;
+      z-index: 99;
+      display: flex;
+      gap: 2px;
+      align-items: center;
+      background: var(--ink);
+      color: var(--paper);
+      font: 600 11px/1 'Archivo', sans-serif;
+      padding: 6px 8px;
+    }
+    .switcher span { opacity: 0.55; margin-right: 6px; text-transform: uppercase; letter-spacing: 0.08em; }
+    .switcher a { color: var(--paper); text-decoration: none; padding: 3px 5px; }
+    .switcher a:hover { background: var(--orange); color: var(--ink); }
+    .switcher a[aria-current='page'] { background: var(--yellow); color: var(--ink); }
+
+    main { position: relative; z-index: 1; max-width: 1060px; margin: 0 auto; padding: 0 22px; }
+
+    /* hero */
+    .hero { padding: 64px 0 44px; }
+    .hero h1 {
+      font-family: 'Archivo Black', sans-serif;
+      font-weight: 400;
+      font-size: clamp(3.2rem, 12vw, 7.75rem);
+      line-height: 0.92;
+      text-transform: uppercase;
+    }
+    .swipe { display: inline-block; background: var(--yellow); padding: 0.02em 0.12em; transform: rotate(-1.2deg); }
+    .hero .sub { max-width: 56ch; font-size: 1.0625rem; margin-top: 1.5rem; }
+    .spec {
+      margin-top: 1.7rem;
+      display: inline-block;
+      background: var(--card);
+      border: 3px solid var(--ink);
+      box-shadow: 5px 5px 0 var(--ink);
+      padding: 0.55rem 0.9rem;
+      font-weight: 600;
+      font-size: 0.8125rem;
+      max-width: 100%;
+    }
+    .spec em {
+      font-style: normal;
+      background: var(--orange);
+      color: var(--ink);
+      padding: 0.15em 0.5em;
+      margin-right: 0.7em;
+      font-weight: 800;
+      text-transform: uppercase;
+      font-size: 0.6875rem;
+      letter-spacing: 0.06em;
+    }
+
+    /* stats — bordered blocks, one tilted */
+    .stats { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 2.4rem; align-items: center; }
+    .stat {
+      background: var(--card);
+      border: 3px solid var(--ink);
+      box-shadow: 6px 6px 0 var(--ink);
+      padding: 0.9rem 1.2rem;
+      min-width: 150px;
+    }
+    .stat:nth-child(2) { transform: rotate(0.8deg); }
+    .stat .n { font-family: 'Archivo Black', sans-serif; font-size: 2.1rem; line-height: 1; }
+    .stat .l { font-size: 0.6875rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.1em; margin-top: 0.4rem; }
+    .note { font-family: 'Permanent Marker', cursive; font-size: 1.05rem; transform: rotate(-2deg); margin-left: 0.4rem; }
+
+    /* sections */
+    section { border-top: 4px solid var(--ink); padding: 44px 0; }
+    h2 {
+      font-family: 'Archivo Black', sans-serif;
+      font-weight: 400;
+      font-size: clamp(1.9rem, 5vw, 3rem);
+      text-transform: uppercase;
+      line-height: 1;
+    }
+    .section-note { font-weight: 600; font-size: 0.875rem; margin: 0.8rem 0 2.2rem; max-width: 60ch; }
+
+    /* sticker cards */
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 22px; }
+    .card {
+      background: var(--card);
+      border: 3px solid var(--ink);
+      box-shadow: 7px 7px 0 var(--ink);
+      padding: 1.1rem 1.2rem 1.2rem;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .card:nth-child(odd) { transform: rotate(-0.6deg); }
+    .card:nth-child(even) { transform: rotate(0.5deg); }
+    .card:hover { transform: rotate(0deg) translate(-3px, -3px); box-shadow: 11px 11px 0 var(--orange); }
+    .cat {
+      display: inline-block;
+      background: var(--yellow);
+      font-size: 0.6875rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      padding: 0.15em 0.5em;
+      transform: rotate(-1deg);
+      margin-bottom: 0.75rem;
+    }
+    .card h3 { font-family: 'Archivo Black', sans-serif; font-weight: 400; font-size: 1.25rem; line-height: 1.15; margin-bottom: 0.5rem; overflow-wrap: anywhere; }
+    .card h3 a { color: inherit; text-decoration: none; }
+    .card h3 a:hover { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 3px; }
+    .card .what { font-size: 0.9375rem; margin-bottom: 0.7rem; }
+    .card .why { font-size: 0.875rem; }
+    .card .why .mk { font-family: 'Permanent Marker', cursive; font-size: 0.95rem; }
+    .card .meta {
+      margin-top: 0.95rem;
+      padding-top: 0.7rem;
+      border-top: 2px dashed rgba(25, 22, 19, 0.35);
+      font-size: 0.75rem;
+      font-weight: 600;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem 1rem;
+    }
+    .card .meta .lang::before {
+      content: '';
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      background: var(--orange);
+      margin-right: 0.45em;
+    }
+
+    /* about */
+    .about p { max-width: 62ch; font-size: 1.0625rem; margin-bottom: 1.1rem; }
+    .about .hl { background: var(--yellow); padding: 0.05em 0.2em; }
+    .about .note { display: inline-block; margin-top: 0.5rem; transform: rotate(-1.5deg); }
+
+    .forks { margin-top: 2.2rem; font-weight: 600; font-size: 0.8125rem; }
+    .forks a { color: var(--ink); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+    .forks a:hover { background: var(--yellow); }
+
+    footer {
+      border-top: 4px solid var(--ink);
+      padding: 2.2rem 0 5.5rem;
+      font-weight: 600;
+      font-size: 0.8125rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem 1.6rem;
+      align-items: baseline;
+    }
+    footer a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+    footer a:hover { background: var(--yellow); }
+
+    a:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+
+    @media (max-width: 640px) {
+      .hero { padding-top: 48px; }
+      .note { margin-left: 0; }
+      .stat { min-width: 130px; flex: 1 1 40%; }
+      .switcher { font-size: 10px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .card { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="switcher">
+    <span>spike chrome</span>
+    <a href="/portfolio-site/spikes">all</a>
+    <a href="/portfolio-site/spikes/zine" aria-current="page">zine</a>
+    <a href="/portfolio-site/spikes/museum">museum</a>
+    <a href="/portfolio-site/spikes/cartridge">cartridge</a>
+    <a href="/portfolio-site/spikes/warm">warm</a>
+    <a href="/portfolio-site/spikes/news">news</a>
+    <a href="/portfolio-site/spikes/sc2000">sc2000</a>
+    <a href="/portfolio-site/">live</a>
+  </div>
+
+  <main>
+    <header class="hero">
+      <h1>Sean<br /><span class="swipe">Streight</span></h1>
+      <p class="sub">
+        Server emulators and protocol reconstructions for console and PC games, plus
+        save-file editors, unlock tools, and repair scripts. Tested on both emulators
+        (RPCS3, 86Box) and real hardware.
+      </p>
+      <p class="spec"><em>specimen</em>mgo2server — 83/112 client-to-server commands registered · server online</p>
+      <div class="stats">
+        <div class="stat"><div class="n">{stats.publicRepos}</div><div class="l">repositories</div></div>
+        <div class="stat"><div class="n">{serverEmulators}</div><div class="l">server emulators</div></div>
+        <div class="stat"><div class="n">{stats.activeSince}</div><div class="l">active since</div></div>
+        <p class="note">← tested on emulators AND real hardware</p>
+      </div>
+    </header>
+
+    <section>
+      <h2>Projects</h2>
+      <p class="section-note">Ten original repositories, most recently pushed first. Titles link to source.</p>
+      <div class="grid">
+        {
+          sorted.map((repo) => (
+            <article class="card">
+              <p class="cat">{repo.category}</p>
+              <h3><a href={repo.url}>{repo.name}</a></h3>
+              <p class="what">{repo.what}</p>
+              <p class="why"><span class="mk">why it exists:</span> {repo.why}</p>
+              <p class="meta">
+                <span class="lang">{repo.language}</span>
+                {repo.stars > 0 && <span>★ {repo.stars}</span>}
+                <span>{repo.pushed}</span>
+              </p>
+            </article>
+          ))
+        }
+      </div>
+      <p class="forks">
+        Forks:{' '}
+        {forks.map((f, i) => (
+          <>
+            {i > 0 && ' · '}
+            <a href={f.url}>{f.name}</a>
+          </>
+        ))}
+      </p>
+    </section>
+
+    <section class="about">
+      <h2>About the work</h2>
+      <p>
+        I'm Sean, and I work on game preservation: reimplementing shut-down multiplayer
+        servers and building tools for save files and game data. A game should
+        <span class="hl">stay playable</span> after its publisher ends support.
+      </p>
+      <p>
+        The work is protocol reconstruction from game binaries and community research,
+        clean-room implementations, and save-file format tooling. Results are tested on
+        both emulators and real hardware. Protocol specs are written in Kaitai Struct.
+      </p>
+      <p class="note">just the facts — no fairy tales ↓</p>
+    </section>
+
+    <footer>
+      <a href="https://github.com/comradesean">github.com/comradesean</a>
+      <a href="https://www.linkedin.com/in/sstreight">linkedin.com/in/sstreight</a>
+      <span>© 2026 Sean Streight · spike 1/4 · throwaway</span>
+    </footer>
+  </main>
+</body>
+</html>
